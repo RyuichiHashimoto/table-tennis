@@ -1,0 +1,138 @@
+"""LLMを使って非構造文書から大会日程を抽出する。"""
+
+from __future__ import annotations
+
+import json
+import os
+import urllib.error
+import urllib.request
+from datetime import datetime
+from typing import Any, Mapping
+from zoneinfo import ZoneInfo
+
+from pydantic import ValidationError
+
+from jobs.schedule.schemas import ExtractedEvent, ExtractedSchedule, SourceDocument
+
+
+OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
+DEFAULT_MODEL = "gpt-4.1"
+DEFAULT_TIMEOUT_SEC = 180
+DEFAULT_CHUNK_CHARS = 60_000
+CHUNK_OVERLAP_CHARS = 1_000
+
+
+class ScheduleExtractionError(RuntimeError):
+    """LLMによる日程抽出に失敗したことを表す。"""
+
+
+def extract_schedule(
+    document: SourceDocument,
+    *,
+    api_key: str | None = None,
+    model: str | None = None,
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
+    chunk_chars: int = DEFAULT_CHUNK_CHARS,
+) -> list[ExtractedEvent]:
+    """文書を分割してLLMへ渡し、抽出した大会情報を返す。"""
+    key = api_key or os.getenv("OPENAI_API_KEY")
+    if not key:
+        raise ScheduleExtractionError("OPENAI_API_KEY is required for HTML/PDF sources")
+    selected_model = model or os.getenv("OPENAI_MODEL") or DEFAULT_MODEL
+
+    events: list[ExtractedEvent] = []
+    for chunk in _split_text(document.text, chunk_chars):
+        payload = _build_payload(document, chunk, selected_model)
+        response = _post_json(OPENAI_RESPONSES_URL, payload, key, timeout_sec)
+        events.extend(_parse_response(response).events)
+    return events
+
+
+def _build_payload(document: SourceDocument, content: str, model: str) -> dict[str, Any]:
+    today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
+    schema = ExtractedSchedule.model_json_schema()
+    return {
+        "model": model,
+        "instructions": (
+            "あなたは卓球大会の公式情報から開催予定を抽出する担当者です。"
+            "入力に明記された情報だけを使用し、推測や一般知識で補完しないでください。"
+            "日時には必ず明記されたUTCオフセットを含めてください。日本国内は+09:00です。"
+            "時刻または開催日が不明な項目はeventsへ含めないでください。"
+            "中止・延期はstatusで区別し、根拠となる短い原文をevidenceへ入れてください。"
+            "detail_urlは入力中に存在するURLだけを使用してください。"
+        ),
+        "input": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "input_text",
+                        "text": (
+                            f"基準日: {today}\n収集元URL: {document.source_url}\n"
+                            f"文書種別: {document.kind}\n\nSOURCE_CONTENT:\n{content}"
+                        ),
+                    }
+                ],
+            }
+        ],
+        "text": {
+            "format": {
+                "type": "json_schema",
+                "name": "table_tennis_schedule",
+                "strict": True,
+                "schema": schema,
+            }
+        },
+    }
+
+
+def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout_sec: int) -> dict[str, Any]:
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout_sec) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        raise ScheduleExtractionError(f"LLM API request failed: {exc.code} {detail}") from exc
+    except (urllib.error.URLError, TimeoutError) as exc:
+        raise ScheduleExtractionError(f"LLM API request failed: {exc}") from exc
+
+
+def _parse_response(response: Mapping[str, Any]) -> ExtractedSchedule:
+    status = response.get("status")
+    if status and status != "completed":
+        raise ScheduleExtractionError(f"LLM response did not complete: {status}")
+
+    texts: list[str] = []
+    for item in response.get("output", []):
+        if not isinstance(item, Mapping) or item.get("type") != "message":
+            continue
+        for content in item.get("content", []):
+            if not isinstance(content, Mapping):
+                continue
+            if content.get("type") == "refusal":
+                raise ScheduleExtractionError(f"LLM refused extraction: {content.get('refusal', '')}")
+            if content.get("type") == "output_text":
+                texts.append(str(content.get("text", "")))
+    output_text = "".join(texts).strip()
+    if not output_text:
+        raise ScheduleExtractionError("LLM response did not include output text")
+    try:
+        return ExtractedSchedule.model_validate_json(output_text)
+    except ValidationError as exc:
+        raise ScheduleExtractionError(f"LLM output failed schema validation: {exc}") from exc
+
+
+def _split_text(text: str, chunk_chars: int) -> list[str]:
+    if chunk_chars <= CHUNK_OVERLAP_CHARS:
+        raise ValueError("chunk_chars must be greater than overlap")
+    if len(text) <= chunk_chars:
+        return [text]
+    step = chunk_chars - CHUNK_OVERLAP_CHARS
+    return [text[start : start + chunk_chars] for start in range(0, len(text), step)]
