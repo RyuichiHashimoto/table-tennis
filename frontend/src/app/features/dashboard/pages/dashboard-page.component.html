@@ -1,0 +1,71 @@
+<section class="dashboard-page">
+  <div class="loading-state" *ngIf="loading" role="status">集計データを読み込んでいます…</div>
+
+  <section class="error-state" *ngIf="!loading && loadError" role="alert">
+    <strong>データを読み込めませんでした</strong>
+    <p>{{ loadError }}</p>
+    <button type="button" (click)="loadDashboard()">再読み込み</button>
+  </section>
+
+  <ng-container *ngIf="!loading && !loadError">
+    <section class="record-summary" aria-label="戦績サマリー">
+      <div class="summary-card">
+        <span class="summary-label">通算勝率</span>
+        <div class="summary-metrics">
+          <strong class="win-rate">{{ lifetimeStats.winRate }}%</strong>
+          <span class="match-total">{{ lifetimeStats.total }}試合</span>
+        </div>
+      </div>
+
+      <div class="summary-card recent">
+        <label class="period-cell" for="summary-period">
+          <span class="visually-hidden">勝率の集計期間</span>
+          <select id="summary-period" [(ngModel)]="summaryPeriod">
+            <option value="3months">直近3か月の勝率</option>
+            <option value="6months">直近6か月の勝率</option>
+            <option value="year">直近1年の勝率</option>
+            <option value="all">全期間の勝率</option>
+          </select>
+        </label>
+        <div class="summary-metrics">
+          <strong class="win-rate accent">{{ periodStats.winRate }}%</strong>
+          <span class="match-total">{{ periodStats.total }}試合</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="reason-grid" aria-label="得失点理由">
+      <article class="reason-panel score-panel">
+        <header>
+          <div><span class="panel-kicker">SCORED</span><h2>得点理由</h2></div>
+          <strong>{{ summary.pointsWon }}<small>点</small></strong>
+        </header>
+        <div class="reason-list" *ngIf="scoreReasons.length; else noScoreReasons">
+          <div class="reason-row" *ngFor="let reason of scoreReasons; trackBy: trackReason">
+            <div class="reason-meta"><span>{{ reason.label }}</span><strong>{{ reason.count }}件 <small>{{ reason.ratio | number: '1.1-1' }}%</small></strong></div>
+            <div class="reason-track" role="progressbar" [attr.aria-label]="reason.label" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="reason.ratio">
+              <i [style.width.%]="reason.ratio"></i>
+            </div>
+          </div>
+        </div>
+        <ng-template #noScoreReasons><p class="empty-reasons">得点データはまだありません。</p></ng-template>
+      </article>
+
+      <article class="reason-panel loss-panel">
+        <header>
+          <div><span class="panel-kicker">LOST</span><h2>失点理由</h2></div>
+          <strong>{{ summary.pointsLost }}<small>点</small></strong>
+        </header>
+        <div class="reason-list" *ngIf="lossReasons.length; else noLossReasons">
+          <div class="reason-row" *ngFor="let reason of lossReasons; trackBy: trackReason">
+            <div class="reason-meta"><span>{{ reason.label }}</span><strong>{{ reason.count }}件 <small>{{ reason.ratio | number: '1.1-1' }}%</small></strong></div>
+            <div class="reason-track" role="progressbar" [attr.aria-label]="reason.label" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="reason.ratio">
+              <i [style.width.%]="reason.ratio"></i>
+            </div>
+          </div>
+        </div>
+        <ng-template #noLossReasons><p class="empty-reasons">失点データはまだありません。</p></ng-template>
+      </article>
+    </section>
+  </ng-container>
+</section>

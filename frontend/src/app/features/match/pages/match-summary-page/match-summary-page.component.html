@@ -57,6 +57,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>
             試合情報を編集
           </button>
+          <button type="button" class="delete-button" (click)="openDeleteConfirm()">試合削除</button>
         </section>
       </article>
 
@@ -168,5 +169,17 @@
         </form>
       </section>
     </div>
+
+    <app-confirm-modal
+      [open]="isDeleteConfirmOpen"
+      title="試合を削除"
+      message="この試合と記録されたポイントデータを削除します。この操作は取り消せません。"
+      [confirmLabel]="isDeleting ? '削除中…' : '削除する'"
+      cancelLabel="キャンセル"
+      tone="danger"
+      [errorMessage]="deleteError"
+      (cancelled)="cancelDelete()"
+      (confirmed)="confirmDelete()"
+    ></app-confirm-modal>
   </ng-container>
 </section>

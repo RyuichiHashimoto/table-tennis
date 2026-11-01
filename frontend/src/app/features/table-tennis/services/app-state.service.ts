@@ -152,10 +152,27 @@ export class AppStateService {
     return match;
   }
 
-  async createMatch(title: string): Promise<Match> {
+  async createMatch(input: {
+    title: string;
+    myPlayerName: string;
+    opponentPlayerName: string;
+    createdAt: string;
+    venue: string;
+    eventType: string;
+    bestOf: 5 | 7;
+  }): Promise<Match> {
     const row = await this.requestJson<Record<string, unknown>>('/matches', {
       method: 'POST',
-      body: JSON.stringify({ title, initial_server: 'me' }),
+      body: JSON.stringify({
+        title: input.title,
+        initial_server: 'me',
+        my_player_name: input.myPlayerName,
+        opponent_player_name: input.opponentPlayerName,
+        created_at: input.createdAt,
+        venue: input.venue,
+        event_type: input.eventType,
+        best_of: input.bestOf,
+      }),
     });
     const match = this.mapMatch(row);
     this.matches = [match, ...this.matches.filter((existing) => existing.uuid !== match.uuid)];

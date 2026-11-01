@@ -7,6 +7,7 @@ import {
   MatchResultBadgeComponent,
 } from '../../../../shared/ui/match-result-badge/match-result-badge.component';
 import { NoticeChipComponent } from '../../../../shared/ui/notice-chip/notice-chip.component';
+import { ConfirmModalComponent } from '../../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { Match, Rally, SetScore } from '../../../table-tennis/models/models';
 import { AppStateService } from '../../../table-tennis/services/app-state.service';
 
@@ -43,7 +44,7 @@ const RESULT_TAG_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-match-summary-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, MatchResultBadgeComponent, NoticeChipComponent],
+  imports: [CommonModule, FormsModule, RouterLink, MatchResultBadgeComponent, NoticeChipComponent, ConfirmModalComponent],
   templateUrl: './match-summary-page.component.html',
   styleUrl: './match-summary-page.component.css',
 })
@@ -55,9 +56,12 @@ export class MatchSummaryPageComponent implements OnInit {
   isLoading = false;
   isSaving = false;
   isEditing = false;
+  isDeleteConfirmOpen = false;
+  isDeleting = false;
   loadError = '';
   saveMessage = '';
   formError = '';
+  deleteError = '';
   memoDraft = '';
   editForm: MatchEditForm = this.emptyForm();
 
@@ -162,6 +166,39 @@ export class MatchSummaryPageComponent implements OnInit {
     this.editForm = restored ?? this.formFromMatch(this.match);
     this.formError = '';
     this.isEditing = true;
+  }
+
+  openDeleteConfirm(): void {
+    this.deleteError = '';
+    this.isDeleteConfirmOpen = true;
+  }
+
+  cancelDelete(): void {
+    if (this.isDeleting) return;
+    this.isDeleteConfirmOpen = false;
+    this.deleteError = '';
+  }
+
+  async confirmDelete(): Promise<void> {
+    if (!this.match || this.isDeleting) return;
+    const matchUuid = this.match.uuid;
+    this.isDeleting = true;
+    this.deleteError = '';
+    try {
+      const deleted = await this.state.deleteMatch(matchUuid);
+      if (!deleted) {
+        this.deleteError = '試合を削除できませんでした。時間をおいて再度お試しください。';
+        return;
+      }
+      this.clearDraft();
+      this.clearMemoDraft();
+      this.isDeleteConfirmOpen = false;
+      await this.router.navigate(['/matches']);
+    } catch (error) {
+      this.deleteError = error instanceof Error ? error.message : '試合を削除できませんでした。';
+    } finally {
+      this.isDeleting = false;
+    }
   }
 
   closeEdit(): void {

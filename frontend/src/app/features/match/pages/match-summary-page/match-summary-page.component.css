@@ -303,6 +303,28 @@
   color: var(--detail-green-dark);
 }
 
+.delete-button {
+  min-height: 48px;
+  border: 1px solid var(--danger);
+  border-radius: 12px;
+  padding: 10px 16px;
+  background: #fff;
+  color: var(--danger);
+  font-weight: 800;
+}
+
+.delete-button:hover:not(:disabled),
+.delete-button:active:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  box-shadow: none;
+}
+
+.delete-button:focus-visible {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+
 .secondary-button.compact { justify-self: center; min-width: 190px; }
 .secondary-button svg { width: 18px; height: 18px; }
 

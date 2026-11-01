@@ -66,14 +66,14 @@
   -webkit-mask-size: contain;
 }
 
+lucide-icon.tab-icon {
+  display: inline-flex;
+  background-color: transparent;
+}
+
 .tab-icon-calendar {
   mask-image: url('/assets/icons/calendar-days.svg');
   -webkit-mask-image: url('/assets/icons/calendar-days.svg');
-}
-
-.tab-icon-list {
-  mask-image: url('/assets/icons/list.svg');
-  -webkit-mask-image: url('/assets/icons/list.svg');
 }
 
 .tab-icon-settings {

@@ -5,34 +5,6 @@
     <button type="button" [class.active]="activeCategory === 'doubles'" (click)="setCategory('doubles')">ダブル</button>
   </nav>
 
-  <section class="record-summary" aria-label="戦績サマリー">
-    <div class="summary-table">
-      <div class="summary-card">
-        <span class="summary-label">通算</span>
-        <div class="summary-metrics">
-          <strong class="win-rate">{{ lifetimeStats.winRate }}%</strong>
-          <span class="match-total">{{ lifetimeStats.total }}試合</span>
-        </div>
-      </div>
-
-      <div class="summary-card recent">
-        <label class="period-cell" for="summary-period">
-          <span class="visually-hidden">集計期間</span>
-          <select id="summary-period" [(ngModel)]="summaryPeriod">
-            <option value="3months">直近3か月</option>
-            <option value="6months">直近6か月</option>
-            <option value="year">直近1年</option>
-            <option value="all">全期間</option>
-          </select>
-        </label>
-        <div class="summary-metrics">
-          <strong class="win-rate accent">{{ periodStats.winRate }}%</strong>
-          <span class="match-total">{{ periodStats.total }}試合</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
   <section class="match-history" aria-label="試合一覧">
     <ui-search-filter-bar
       [(query)]="searchQuery"
@@ -108,5 +80,50 @@
     </ng-template>
 
     <button type="button" class="show-more" *ngIf="canShowMore" (click)="showMore()">さらに試合を表示</button>
+
   </section>
+
+  <button
+    type="button"
+    class="add-match-button"
+    aria-label="試合を追加"
+    title="試合を追加"
+    (click)="openAddMatch()"
+  >
+    <lucide-icon [img]="PlusIcon" [size]="28" [strokeWidth]="2.25" aria-hidden="true"></lucide-icon>
+  </button>
+
+  <div class="modal-backdrop" *ngIf="isAddMatchOpen" (click)="closeAddMatch()">
+    <section class="add-match-dialog" role="dialog" aria-modal="true" aria-labelledby="add-match-title" (click)="$event.stopPropagation()">
+      <header class="dialog-header">
+        <button type="button" class="dialog-text-button" [disabled]="isCreatingMatch" (click)="closeAddMatch()">キャンセル</button>
+        <h2 id="add-match-title">試合を追加</h2>
+        <button type="button" class="dialog-text-button save" [disabled]="isCreatingMatch" (click)="saveNewMatch()">保存</button>
+      </header>
+
+      <form class="add-match-form" (ngSubmit)="saveNewMatch()">
+        <p class="create-error" *ngIf="createError" role="alert">{{ createError }}</p>
+        <fieldset>
+          <legend>基本情報</legend>
+          <label>対戦相手<input name="opponent" [(ngModel)]="newMatchForm.opponentPlayerName" placeholder="未設定"></label>
+          <label>自分の名前<input name="myPlayer" [(ngModel)]="newMatchForm.myPlayerName" placeholder="自分"></label>
+          <label>大会名<input name="title" [(ngModel)]="newMatchForm.title" required autofocus></label>
+          <label>日時<input type="datetime-local" name="createdAt" [(ngModel)]="newMatchForm.createdAt" required></label>
+          <label>会場<input name="venue" [(ngModel)]="newMatchForm.venue" placeholder="未設定"></label>
+          <label>種目
+            <select name="eventType" [(ngModel)]="newMatchForm.eventType">
+              <option value="シングルス">シングルス</option><option value="ダブルス">ダブルス</option><option value="団体戦">団体戦</option>
+            </select>
+          </label>
+          <label>試合形式
+            <select name="bestOf" [(ngModel)]="newMatchForm.bestOf">
+              <option [ngValue]="5">5ゲーム制</option><option [ngValue]="7">7ゲーム制</option>
+            </select>
+          </label>
+        </fieldset>
+
+        <button type="submit" class="dialog-submit" [disabled]="isCreatingMatch">{{ isCreatingMatch ? '保存中…' : '試合を保存' }}</button>
+      </form>
+    </section>
+  </div>
 </section>

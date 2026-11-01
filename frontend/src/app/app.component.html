@@ -6,9 +6,11 @@
         <span class="tab-icon tab-icon-calendar" aria-hidden="true"></span>
       </a>
       <a routerLink="/matches" routerLinkActive="active" aria-label="戦績" title="戦績">
-        <span class="tab-icon tab-icon-list" aria-hidden="true"></span>
+        <lucide-icon class="tab-icon" [img]="MatchIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
       </a>
-      <!-- <a routerLink="/analysis" routerLinkActive="active">分析</a> -->
+      <a routerLink="/dashboard" routerLinkActive="active" aria-label="ダッシュボード" title="ダッシュボード">
+        <lucide-icon class="tab-icon" [img]="DashboardIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
+      </a>
       <a routerLink="/settings" routerLinkActive="active" aria-label="設定" title="設定">
         <span class="tab-icon tab-icon-settings" aria-hidden="true"></span>
       </a>

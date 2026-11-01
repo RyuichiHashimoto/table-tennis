@@ -10,11 +10,13 @@ import { UiPreviewPageComponent } from './features/settings/pages/ui-preview-pag
 import { SchedulePageComponent } from './features/schedule/pages/schedule-page.component';
 import { TournamentSettingsPageComponent } from './features/settings/pages/tournament-settings-page/tournament-settings-page.component';
 import { MobileMatchPreviewPageComponent } from './features/match/pages/mobile-match-preview-page/mobile-match-preview-page.component';
+import { DashboardPageComponent } from './features/dashboard/pages/dashboard-page.component';
 
 export const appRoutes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'matches' },
+  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: 'matches', component: MatchesListPageComponent },
   { path: 'schedule', component: SchedulePageComponent },
+  { path: 'dashboard', component: DashboardPageComponent },
   { path: 'analysis', component: AnalysisPageComponent },
   { path: 'developer', component: UiPreviewPageComponent },
   { path: 'debug', pathMatch: 'full', redirectTo: 'developer' },

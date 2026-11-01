@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { LucideAngularModule, Plus } from 'lucide-angular';
 import {
   SearchFilterBarComponent,
   SearchFilterOption,
@@ -31,26 +32,34 @@ interface MatchRecord {
   result: MatchResult;
 }
 
-interface MatchStats {
-  total: number;
-  wins: number;
-  losses: number;
-  winRate: number;
+interface NewMatchForm {
+  title: string;
+  myPlayerName: string;
+  opponentPlayerName: string;
+  createdAt: string;
+  venue: string;
+  eventType: string;
+  bestOf: 5 | 7;
 }
 
 @Component({
   selector: 'app-matches-list-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchFilterBarComponent, MatchResultBadgeComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, SearchFilterBarComponent, MatchResultBadgeComponent],
   templateUrl: './matches-list-page.component.html',
   styleUrl: './matches-list-page.component.css',
 })
 export class MatchesListPageComponent implements OnInit {
+  readonly PlusIcon = Plus;
+
   loading = true;
+  isAddMatchOpen = false;
+  isCreatingMatch = false;
+  createError = '';
+  newMatchForm: NewMatchForm = this.emptyNewMatchForm();
   searchQuery = '';
   activeCategory: MatchCategory = 'singles';
   activeResultFilter: ResultFilter = 'all';
-  summaryPeriod: PeriodFilter = '3months';
   listPeriod: PeriodFilter = 'all';
   sortOrder: 'newest' | 'oldest' = 'newest';
   visibleLimit = 3;
@@ -92,14 +101,6 @@ export class MatchesListPageComponent implements OnInit {
       if (this.activeCategory === 'all') return true;
       return this.isDoubles(record.match) === (this.activeCategory === 'doubles');
     });
-  }
-
-  get lifetimeStats(): MatchStats {
-    return this.calculateStats(this.categoryRecords);
-  }
-
-  get periodStats(): MatchStats {
-    return this.calculateStats(this.filterByPeriod(this.categoryRecords, this.summaryPeriod));
   }
 
   get filteredRecords(): MatchRecord[] {
@@ -149,8 +150,64 @@ export class MatchesListPageComponent implements OnInit {
     void this.router.navigate(['/match', matchUuid, 'summary']);
   }
 
+  openAddMatch(): void {
+    this.newMatchForm = this.emptyNewMatchForm();
+    this.createError = '';
+    this.isAddMatchOpen = true;
+  }
+
+  closeAddMatch(): void {
+    if (this.isCreatingMatch) return;
+    this.isAddMatchOpen = false;
+    this.createError = '';
+  }
+
+  async saveNewMatch(): Promise<void> {
+    if (this.isCreatingMatch) return;
+    if (!this.newMatchForm.title.trim()) {
+      this.createError = '大会名を入力してください。';
+      return;
+    }
+    if (!this.newMatchForm.createdAt || Number.isNaN(new Date(this.newMatchForm.createdAt).getTime())) {
+      this.createError = '正しい試合日時を入力してください。';
+      return;
+    }
+    this.isCreatingMatch = true;
+    this.createError = '';
+    try {
+      const match = await this.state.createMatch({
+        ...this.newMatchForm,
+        title: this.newMatchForm.title.trim(),
+        myPlayerName: this.newMatchForm.myPlayerName.trim(),
+        opponentPlayerName: this.newMatchForm.opponentPlayerName.trim(),
+        venue: this.newMatchForm.venue.trim(),
+        createdAt: new Date(this.newMatchForm.createdAt).toISOString(),
+      });
+      this.isAddMatchOpen = false;
+      await this.router.navigate(['/match', match.uuid, 'summary']);
+    } catch (error) {
+      this.createError = error instanceof Error ? error.message : '試合を追加できませんでした。';
+    } finally {
+      this.isCreatingMatch = false;
+    }
+  }
+
   trackMatch(_index: number, record: MatchRecord): string {
     return record.match.uuid;
+  }
+
+  private emptyNewMatchForm(): NewMatchForm {
+    const now = new Date();
+    const timezoneOffset = now.getTimezoneOffset() * 60_000;
+    return {
+      title: '',
+      myPlayerName: '',
+      opponentPlayerName: '',
+      createdAt: new Date(now.getTime() - timezoneOffset).toISOString().slice(0, 16),
+      venue: '',
+      eventType: 'シングルス',
+      bestOf: 5,
+    };
   }
 
   private buildRecord(match: Match, rallies: Rally[]): MatchRecord {
@@ -178,18 +235,6 @@ export class MatchesListPageComponent implements OnInit {
     const isDecided = mySetWins >= winsRequired || opponentSetWins >= winsRequired;
     const result: MatchResult = mySetWins > opponentSetWins ? 'win' : 'loss';
     return { match, setScores, mySetWins, opponentSetWins, result: isDecided ? result : 'pending' };
-  }
-
-  private calculateStats(records: MatchRecord[]): MatchStats {
-    const wins = records.filter((record) => record.result === 'win').length;
-    const losses = records.filter((record) => record.result === 'loss').length;
-    const decided = wins + losses;
-    return {
-      total: records.length,
-      wins,
-      losses,
-      winRate: decided ? Math.round((wins / decided) * 100) : 0,
-    };
   }
 
   private filterByPeriod(records: MatchRecord[], period: PeriodFilter): MatchRecord[] {
