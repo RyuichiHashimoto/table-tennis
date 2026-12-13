@@ -87,6 +87,14 @@ export function nextServer(score: ScoreSnapshot, initialServer: PlayerSide): Pla
   return changes % 2 === 0 ? initialServer : initialServer === 'me' ? 'op' : 'me';
 }
 
+export function oppositeSide(side: PlayerSide): PlayerSide {
+  return side === 'me' ? 'op' : 'me';
+}
+
+export function isSetComplete(score: ScoreSnapshot): boolean {
+  return Math.max(score.me, score.op) >= 11 && Math.abs(score.me - score.op) >= 2;
+}
+
 export function candidateCounts(candidates: AnalysisCandidate[]): Record<CandidateStatus, number> {
   return candidates.reduce(
     (counts, candidate) => ({ ...counts, [candidate.status]: counts[candidate.status] + 1 }),

@@ -1,4 +1,4 @@
-import { candidateCounts, initialMobileMatchState, nextServer, pointRows, scorePoints, upsertCandidatePoint } from './mobile-match.logic';
+import { candidateCounts, initialMobileMatchState, isSetComplete, nextServer, oppositeSide, pointRows, scorePoints, upsertCandidatePoint } from './mobile-match.logic';
 
 function equal<T>(actual: T, expected: T, label: string): void {
   if (actual !== expected) throw new Error(`${label}: expected ${String(expected)}, received ${String(actual)}`);
@@ -16,6 +16,12 @@ equal(nextServer({ me: 1, op: 1 }, 'me'), 'op', 'server after two points');
 equal(nextServer({ me: 10, op: 10 }, 'me'), 'me', 'deuce opening server');
 equal(nextServer({ me: 11, op: 10 }, 'me'), 'op', 'server alternates after deuce');
 equal(nextServer({ me: 11, op: 11 }, 'me'), 'me', 'server alternates back after deuce');
+equal(oppositeSide('me'), 'op', 'toggle my service to opponent');
+equal(oppositeSide('op'), 'me', 'toggle opponent service to mine');
+equal(isSetComplete({ me: 11, op: 9 }), true, 'set completes at 11 with a two-point lead');
+equal(isSetComplete({ me: 11, op: 10 }), false, 'set continues at a one-point lead');
+equal(isSetComplete({ me: 12, op: 10 }), true, 'deuce set completes with a two-point lead');
+equal(isSetComplete({ me: 10, op: 12 }), true, 'opponent can complete the set');
 
 const counts = candidateCounts(state.candidates);
 equal(counts.confirmed, 38, 'confirmed candidates');
@@ -29,4 +35,4 @@ const secondUpsert = upsertCandidatePoint(firstUpsert.points, { ...candidate, li
 equal(firstUpsert.points.length, 8, 'linked candidate does not duplicate sample point');
 equal(secondUpsert.points.length, 8, 'repeated approval does not duplicate point');
 
-console.log('mobile match logic: 15 checks passed');
+console.log('mobile match logic: 21 checks passed');

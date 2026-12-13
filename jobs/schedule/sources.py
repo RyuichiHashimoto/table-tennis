@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from html.parser import HTMLParser
 from io import BytesIO
+from ipaddress import ip_address
 import re
+import socket
 from urllib.parse import urljoin, urlparse
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pypdf import PdfReader
 
@@ -21,6 +23,18 @@ USER_AGENT = "TT-Analyzer-Schedule/1.0"
 
 class SourceFetchError(RuntimeError):
     """収集元の取得または読み取りに失敗したことを表す。"""
+
+
+class _SafeRedirectHandler(HTTPRedirectHandler):
+    """リダイレクト先にも収集元URLと同じ安全性検査を適用する。"""
+
+    def __init__(self, allowed_domains: list[str] | None) -> None:
+        super().__init__()
+        self.allowed_domains = allowed_domains
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[no-untyped-def]
+        _validate_source_url(newurl, self.allowed_domains)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 class _HtmlTextExtractor(HTMLParser):
@@ -70,18 +84,19 @@ def fetch_source(
     *,
     timeout_sec: int = DEFAULT_TIMEOUT_SEC,
     max_bytes: int = DEFAULT_MAX_BYTES,
+    allowed_domains: list[str] | None = None,
 ) -> SourceDocument:
     """URLから文書を取得し、LLMが読めるテキストへ変換する。"""
-    parsed_url = urlparse(source_url)
-    if parsed_url.scheme not in {"http", "https"} or not parsed_url.netloc:
-        raise SourceFetchError("source URL must use http or https")
+    _validate_source_url(source_url, allowed_domains)
 
     request = Request(
         source_url,
         headers={"Accept": "text/html, application/pdf, application/json", "User-Agent": USER_AGENT},
     )
     try:
-        with urlopen(request, timeout=timeout_sec) as response:  # noqa: S310 - 管理者設定のURLのみを使用する
+        opener = build_opener(_SafeRedirectHandler(allowed_domains))
+        with opener.open(request, timeout=timeout_sec) as response:  # noqa: S310 - 接続前とリダイレクト時に検査する
+            _validate_source_url(response.geturl(), allowed_domains)
             content_type = response.headers.get_content_type().lower()
             raw = response.read(max_bytes + 1)
     except Exception as exc:
@@ -105,6 +120,46 @@ def fetch_source(
         text=text,
         fetched_at=datetime.now(timezone.utc),
     )
+
+
+def _validate_source_url(source_url: str, allowed_domains: list[str] | None = None) -> None:
+    """外部公開されたHTTP(S) URLだけを収集対象として許可する。"""
+    parsed_url = urlparse(source_url)
+    hostname = parsed_url.hostname
+    if parsed_url.scheme not in {"http", "https"} or not hostname:
+        raise SourceFetchError("source URL must use http or https")
+    if parsed_url.username or parsed_url.password:
+        raise SourceFetchError("source URL must not include credentials")
+
+    normalized_host = hostname.rstrip(".").lower()
+    normalized_domains = [normalize_domain(domain) for domain in (allowed_domains or [])]
+    if normalized_domains and not any(
+        normalized_host == domain or normalized_host.endswith(f".{domain}")
+        for domain in normalized_domains
+    ):
+        raise SourceFetchError(f"source domain is not allowed: {normalized_host}")
+
+    try:
+        port = parsed_url.port or (443 if parsed_url.scheme == "https" else 80)
+        addresses = socket.getaddrinfo(normalized_host, port, type=socket.SOCK_STREAM)
+    except (OSError, ValueError) as exc:
+        raise SourceFetchError(f"failed to resolve source host: {exc}") from exc
+    if not addresses:
+        raise SourceFetchError("source host did not resolve to an address")
+    for address in addresses:
+        resolved_ip = ip_address(address[4][0])
+        if not resolved_ip.is_global:
+            raise SourceFetchError(f"source host resolves to a non-public address: {resolved_ip}")
+
+
+def normalize_domain(domain: str) -> str:
+    """許可ドメインをホスト名形式へ正規化する。"""
+    value = domain.strip().lower().rstrip(".")
+    if "://" in value:
+        raise SourceFetchError("allowed domain must not include a URL scheme")
+    if not value or "/" in value or ":" in value:
+        raise SourceFetchError(f"invalid allowed domain: {domain}")
+    return value
 
 
 def _detect_kind(source_url: str, content_type: str) -> SourceKind:

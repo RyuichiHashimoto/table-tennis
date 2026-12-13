@@ -261,6 +261,10 @@ def create_match(
     initial_server: str = "me",
     my_player_name: str = "自分",
     opponent_player_name: str = "相手",
+    venue: str = "",
+    event_type: str = "シングルス",
+    memo: str = "",
+    best_of: int = 5,
 ) -> int:
     """新しい試合を作成し、識別子を返す。"""
     init_match_store()
@@ -270,6 +274,10 @@ def create_match(
         initial_server=initial_server,
         my_player_name=my_player_name,
         opponent_player_name=opponent_player_name,
+        venue=venue,
+        event_type=event_type,
+        memo=memo,
+        best_of=best_of,
     )
     if created_at is not None:
         match.created_at = _parse_datetime(created_at)
