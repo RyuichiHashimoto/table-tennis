@@ -1,9 +1,11 @@
+# 開発用。公開用は docker-compose.prod.yaml を使う。
 services:
 
   table-tennis-backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      target: dev
     ports:
       - "8000:8000"
     volumes:
@@ -25,6 +27,7 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      target: dev
     ports:
       - "42000:4200"
     volumes:
