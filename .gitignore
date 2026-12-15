@@ -10,3 +10,4 @@ uv.lock
 tt_analyzer.db
 .vscode/
 *.pyc
+.env.prod
