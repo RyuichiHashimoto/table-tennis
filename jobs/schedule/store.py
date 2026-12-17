@@ -9,9 +9,9 @@ from typing import Iterator
 from sqlalchemy import text
 
 from table_tennis_backend.common.postgresqldb import get_engine
-from table_tennis_backend.schedule.store import upsert_scheduled_matches
+from table_tennis_backend.schedule.store import fetch_source_page, save_source_page, upsert_scheduled_matches
 
-from jobs.schedule.schemas import ScheduleRecord
+from jobs.schedule.schemas import ScheduleRecord, SourcePageCache
 
 
 LOCK_NAME = "table-tennis:schedule-import"
@@ -39,3 +39,21 @@ def schedule_job_lock() -> Iterator[bool]:
 def save_schedule_records(provider_url: str, records: list[ScheduleRecord]) -> int:
     """正規化済み日程を既存テーブルへupsertする。"""
     return upsert_scheduled_matches(provider_url, [record.to_store_dict() for record in records])
+
+
+def load_source_page_cache(url: str) -> SourcePageCache | None:
+    """収集元ページの前回の本文ハッシュと抽出結果を読む。無ければ None。"""
+    row = fetch_source_page(url)
+    return SourcePageCache.model_validate(row) if row is not None else None
+
+
+def save_source_page_cache(cache: SourcePageCache) -> None:
+    """収集元ページの本文ハッシュと抽出結果を記録する。"""
+    save_source_page(
+        cache.url,
+        content_hash=cache.content_hash,
+        extractor_version=cache.extractor_version,
+        extracted_events=[event.model_dump(mode="json") for event in cache.extracted_events],
+        fetched_at=cache.last_fetched_at,
+        extracted_at=cache.last_extracted_at,
+    )

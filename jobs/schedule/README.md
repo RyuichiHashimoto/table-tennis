@@ -14,11 +14,12 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `job.py` | コマンドの開始点。終了コードと実行結果を出力する | 環境変数 → JSON形式の実行結果 |
 | `service.py` | モード選択、取得、抽出、検証、保存の処理順序を制御する | URLまたはプロンプト → `JobSummary` |
 | `discoverer.py` | Web検索を使い、プロンプトから公式収集元URLを発見する | プロンプト → URL一覧 |
+| `robots.py` | 収集元サイトの robots.txt を確認し、取得してよいか判定する | URL → 可否 |
 | `sources.py` | HTML・PDF・JSONを取得し、読めるテキストへ変換する | URL → `SourceDocument` |
 | `crawler.py` | JSONソースをLLMを使わず大会情報へ変換する | `SourceDocument` → `ExtractedEvent` |
 | `extractor.py` | HTML・PDF本文をLLMへ渡し、大会情報を構造化する | `SourceDocument` → `ExtractedEvent` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
-| `store.py` | PostgreSQLの重複実行ロックと日程のupsertを行う | `ScheduleRecord` → DB |
+| `store.py` | PostgreSQLの重複実行ロック、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
 | `__init__.py` | 外部へ公開するジョブ関数を定義する | `run_schedule_import` |
 
 Web画面へ日程を返すAPIは、このフォルダではなく
@@ -99,6 +100,7 @@ sequenceDiagram
     end
 
     loop 確定した各URL
+        Service->>Service: robots.txt を確認（禁止ならこのURLはエラー）
         Service->>Sources: fetch_source(source_url)
         Sources-->>Service: SourceDocument
 
@@ -106,16 +108,23 @@ sequenceDiagram
             Service->>Crawler: parse_json_schedule(document)
             Crawler-->>Service: ExtractedEvent[]
         else HTMLまたはPDF
-            Service->>Extractor: extract_schedule(document)
-            Extractor->>OpenAI: 本文 + JSON Schema
-            OpenAI-->>Extractor: Structured Output
-            Extractor-->>Service: ExtractedEvent[]
+            Service->>Store: load_source_page_cache(source_url)
+            Store-->>Service: 前回の本文ハッシュと抽出結果
+            alt 本文と抽出の版が前回と同じ
+                Service->>Service: 前回の抽出結果を使う（LLMを呼ばない）
+            else 変わった・初回
+                Service->>Extractor: extract_schedule(document)
+                Extractor->>OpenAI: 本文 + JSON Schema
+                OpenAI-->>Extractor: Structured Output
+                Extractor-->>Service: ExtractedEvent[]
+            end
         end
 
         Service->>Service: 日時・状態・信頼度・URLを検証
         Service->>Store: save_schedule_records(records)
         Store->>DB: INSERT ... ON CONFLICT DO UPDATE
         DB-->>Store: 登録件数
+        Service->>Store: save_source_page_cache(cache)（HTML・PDFのみ）
     end
 
     Store->>DB: pg_advisory_unlock
@@ -197,6 +206,44 @@ classDiagram
     JobSummary "1" *-- "1..*" SourceImportResult
 ```
 
+## robots.txt の確認
+
+各収集元を取得する前に、そのサイトの `robots.txt` を User-Agent `TT-Analyzer-Schedule/1.0` で
+取得し、取得してよいかを確かめます。同じサイトの robots.txt は、1回の実行の中では1度だけ取得します。
+
+| robots.txt の状態 | 扱い |
+|---|---|
+| 取得が許可されている | 取得する |
+| 取得が禁止されている | 取得せず、その収集元はエラー（`robots.txt disallows fetching`） |
+| 無い（404 など 401・403 以外の 4xx） | 制限なしとして取得する |
+| 401・403 | すべて禁止として扱う |
+| サーバのエラー、通信の失敗 | 取得せず、その収集元はエラー |
+
+リダイレクト先のサイトの robots.txt は確認しません（最初の URL のサイトで判定する）。
+同じホストへのアクセス間隔と `Crawl-delay` には、まだ対応していません。
+
+## LLM 抽出の省略（本文ハッシュ）
+
+HTML・PDF の収集元では、取り出した本文のハッシュと抽出結果を `schedule_source_pages`
+テーブルに記録します。次の回で**本文のハッシュと抽出の版の両方が前回と同じなら**、
+LLM を呼ばずに前回の抽出結果を使います。
+
+| カラム | 内容 |
+|---|---|
+| `url` | 収集元の URL（主キー） |
+| `content_hash` | 取り出した本文の SHA-256。HTML の書き方だけが変わっても値は変わらない |
+| `extractor_version` | モデル名・指示・出力形式・分割サイズから作る値。どれかを変えると抽出し直す |
+| `extracted_events` | 抽出した大会の一覧（JSON）。大会が 0 件でも記録する |
+| `last_fetched_at` | 最後に取得した日時 |
+| `last_extracted_at` | 最後に LLM で抽出した日時 |
+
+- 記録は、大会を `scheduled_matches` に保存し終えてから行います。途中で失敗した回は記録されず、
+  次の回で抽出し直します。
+- 前回の抽出結果を使った回も、大会は `scheduled_matches` に保存し直します。
+- JSON の収集元は LLM を使わないので、記録しません。
+- テーブルは backend の起動時（`init_schedule_store()`）に作られます。
+- 強制的に抽出し直したいときは、その URL の行を `schedule_source_pages` から削除します。
+
 `ExtractedEvent.starts_at` はタイムゾーン必須です。タイムゾーンがない日時、
 中止された大会、信頼度が基準未満の大会、収集対象期間外の大会は保存しません。
 
@@ -210,11 +257,14 @@ classDiagram
 SCHEDULE_IMPORT_MODE=url
 SCHEDULE_SOURCE_URLS=https://example.com/events,https://example.com/schedule.pdf
 OPENAI_API_KEY=...
-OPENAI_MODEL=gpt-4.1
 ```
 
 `OPENAI_API_KEY` はHTML・PDFを処理するときに必要です。JSONソースだけを処理する
-場合は、LLMを呼び出しません。
+場合は、LLMを呼び出しません。API のクレジットが残っている必要があります。
+
+抽出に使うモデルは `OPENAI_MODEL` で変えられます。省略すると `gpt-6-luna` です
+（`gpt-4.1` は 2027-01-14 に API での提供が終わるため切り替えた）。
+`OPENAI_MODEL` は**試合動画の解析と共有の変数**なので、設定すると動画解析のモデルも変わります。
 
 Docker Composeで実行します。
 
@@ -238,8 +288,10 @@ SCHEDULE_IMPORT_MODE=agent
 SCHEDULE_SEARCH_PROMPT=日本国内で今後開催される公式卓球大会の日程ページを探してください
 SCHEDULE_ALLOWED_DOMAINS=jtta.or.jp,tleague.jp
 OPENAI_API_KEY=...
-SCHEDULE_AGENT_MODEL=gpt-4.1
 ```
+
+エージェントモードのモデルは `SCHEDULE_AGENT_MODEL`、次に `OPENAI_MODEL` で変えられます。
+省略すると `gpt-6-luna` です。**`gpt-6-luna` で Web 検索（`web_search`）が使えるかは未確認**です。
 
 `SCHEDULE_ALLOWED_DOMAINS` は省略できますが、誤った収集元を減らすため、対象となる
 公式ドメインが分かる場合は指定してください。スキームやパスは付けず、ホスト名だけを
@@ -269,9 +321,56 @@ docker compose exec -T table-tennis-backend \
 cronを設定するホストのタイムゾーンを確認してください。大会日時の抽出では
 日本標準時 `Asia/Tokyo` を使用します。
 
+### 公開用 PC で実行する
+
+公開用 PC のリポジトリのルートで実行します。
+
+```bash
+APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.yaml \
+  exec -T table-tennis-backend python -m jobs.schedule.job
+```
+
+- 公開用のイメージには、ビルドした時点の `jobs/` が入っています。ジョブを変更したら、
+  `make prod-deploy VERSION=x.y.z` でイメージを作り直すまで反映されません。
+- `.env.prod` の `OPENAI_API_KEY` がコメントアウトされていると、HTML・PDF の収集元は
+  すべてエラーになります。
+- 開発環境で `.env` を書き換えたときは、コンテナを作り直してから実行します
+  （`make restart-backend-container`）。`exec` では `.env` が読み直されません。
+
+## 結果の見方
+
+標準出力に、収集元ごとの結果を JSON で出します。
+
+```json
+{
+  "started_at": "2026-12-17T07:00:00Z",
+  "finished_at": "2026-12-17T07:01:30Z",
+  "results": [
+    {"source_url": "https://...", "found": 10, "imported": 8, "skipped": 2, "llm_skipped": true, "error": null}
+  ]
+}
+```
+
+| 項目 | 意味 |
+|---|---|
+| `found` | 抽出できた大会の数 |
+| `imported` | DB に保存した数 |
+| `skipped` | 中止・期間外・確信度不足などで保存しなかった数 |
+| `llm_skipped` | 本文が前回と同じだったため、LLM を呼ばずに前回の抽出結果を使ったら `true` |
+| `error` | 取得や抽出のエラー。成功なら `null` |
+
 ## 終了コード
 
 | 終了コード | 意味 |
 |---|---|
 | `0` | すべての収集元が正常終了した |
 | `1` | 設定不足、重複実行、または一部の収集元でエラーが発生した |
+
+## 今の実装の制限
+
+収集方針（[collection-policy.md](../../documents/features/schedule/collection-policy.md)）で
+決めた次の点は、まだ実装していません。
+
+- 一覧ページのリンク先（要項 PDF など）を辿らない。指定した URL の本文だけを読む。
+- 日本語のファイル名を含む URL は取得できない（`UnicodeEncodeError`）。
+- PDF は pypdf でテキストにしてから LLM に渡す。表形式の PDF は列が崩れ、大会名と日付の対応が取れないことがある。
