@@ -1,5 +1,6 @@
 """エンジン生成とセッションコンテキストマネージャー。"""
 
+import os
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -12,7 +13,7 @@ from table_tennis_backend.common.models import IndexBase, MatchBase, VideoBase
 
 BASE_DIR = Path("data/matches")
 INDEX_DB_PATH = BASE_DIR / "index.sqlite"
-VIDEO_DB_PATH = Path("tt_analyzer.db")
+VIDEO_DB_PATH = Path(os.getenv("VIDEO_DB_PATH", "tt_analyzer.db"))
 
 _index_engine: Engine | None = None
 _video_engine: Engine | None = None

@@ -10,6 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SourceKind = Literal["html", "pdf", "json"]
 EventStatus = Literal["scheduled", "cancelled", "postponed"]
+ImportMode = Literal["url", "agent"]
+MAX_DISCOVERED_SOURCES = 10
 
 
 class SourceDocument(BaseModel):
@@ -54,6 +56,24 @@ class ExtractedSchedule(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     events: list[ExtractedEvent]
+
+
+class DiscoveredSource(BaseModel):
+    """Web検索で発見した大会情報ページ。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str = Field(min_length=1)
+    title: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
+class SourceDiscovery(BaseModel):
+    """エージェント方式の検索結果。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    sources: list[DiscoveredSource] = Field(max_length=MAX_DISCOVERED_SOURCES)
 
 
 class ScheduleRecord(BaseModel):

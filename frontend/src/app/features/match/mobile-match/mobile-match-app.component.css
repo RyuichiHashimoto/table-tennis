@@ -56,9 +56,13 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .score-middle { display: grid; place-items: center; gap: 2px; color: var(--mobile-muted); }
 .score-middle b { color: #8b94a0; font-size: 22px; }
 .game-select select { min-height: clamp(32px, 4dvh, 38px); max-width: 98px; padding: 3px 20px 3px 8px; border: 1px solid var(--mobile-line); border-radius: 999px; background: var(--mobile-surface); color: var(--mobile-muted); font-size: 11px; font-weight: 700; text-align: center; }
-.server-row { grid-column: 1 / -1; display: grid; place-items: center; margin-top: 2px; }
-.server-row span { min-width: 120px; padding: 3px 14px; border-radius: 999px; background: var(--mobile-green); color: #fff; font-size: 11px; font-weight: 800; text-align: center; }
-.server-row span.opponent { background: var(--mobile-red); }
+.score-footer { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin-top: 2px; }
+.server-button { grid-column: 2; min-width: 120px; min-height: 28px; padding: 3px 14px; border: 0; border-radius: 999px; background: var(--mobile-green); color: #fff; font-size: 11px; font-weight: 800; text-align: center; cursor: pointer; }
+.server-button.opponent { background: var(--mobile-red); }
+.server-button:disabled { cursor: wait; opacity: .65; }
+.set-advance-button { grid-column: 3; justify-self: end; min-height: 28px; padding: 2px 3px 2px 8px; border: 0; background: transparent; color: var(--mobile-muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.set-advance-button span { margin-left: 2px; font-size: 16px; line-height: 1; vertical-align: -1px; }
+.set-advance-button:hover { color: var(--mobile-green-dark); }
 
 .rally-card { display: grid; gap: clamp(10px, 1.3dvh, 16px); padding: clamp(8px, 1dvh, 14px) 4px; border-radius: 10px; background: #fff; }
 .rally-card.recording { box-shadow: none; }
@@ -184,13 +188,15 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .winner-options button.loss { color: var(--mobile-red); }
 .winner-options button.loss b { background: var(--mobile-red); }
 .winner-options button.loss.active { border-color: var(--mobile-red); background: var(--mobile-red-soft); box-shadow: inset 0 0 0 1px var(--mobile-red); }
-.reason-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-.reason-grid button { display: grid; place-items: center; align-content: center; gap: 4px; min-width: 0; min-height: 78px; padding: 6px 3px; }
-.reason-grid button:nth-child(n+4) { grid-column: span 1; }
-.reason-grid button.active { border-color: var(--mobile-green); background: var(--mobile-green-soft); color: var(--mobile-green-dark); box-shadow: inset 0 0 0 1px var(--mobile-green); }
-.reason-grid b { color: #66717e; font-size: 22px; }
-.reason-grid button.active b { color: var(--mobile-green); }
-.reason-grid span { font-size: 11px; font-weight: 700; line-height: 1.3; text-align: center; }
+.rally-count-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.rally-count-grid button { min-width: 0; min-height: 44px; padding: 3px 2px; color: var(--mobile-muted); font-size: 12px; font-weight: 800; }
+.rally-count-grid button.active { border-color: var(--mobile-green); background: var(--mobile-green); color: #fff; box-shadow: inset 0 0 0 1px var(--mobile-green); }
+.reason-tags { display: flex; flex-wrap: wrap; gap: 7px; }
+.reason-tags button { display: flex; min-height: 38px; align-items: center; gap: 5px; padding: 5px 10px; border-radius: 999px; color: #53606f; }
+.reason-tags button.active { border-color: var(--mobile-green); background: var(--mobile-green-soft); color: var(--mobile-green-dark); box-shadow: inset 0 0 0 1px var(--mobile-green); }
+.reason-tags b { color: #66717e; font-size: 15px; }
+.reason-tags button.active b { color: var(--mobile-green); }
+.reason-tags span { font-size: 11px; font-weight: 700; white-space: nowrap; }
 .memo-field { display: grid; gap: 5px; margin-top: 14px; }
 .memo-field label { font-size: 12px; font-weight: 800; }
 .memo-field label small { color: var(--mobile-muted); font-weight: 500; }
@@ -198,6 +204,13 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .form-error { margin: 4px 0 0; color: var(--mobile-red); font-size: 11px; font-weight: 700; }
 .sheet-save { display: grid; place-items: center; gap: 1px; width: 100%; min-height: 60px; border: 0; background: linear-gradient(180deg, #29b669, #14984f); color: #fff; font-size: 16px; font-weight: 800; box-shadow: 0 5px 13px rgba(20,152,79,.2); }
 .sheet-save small { font-size: 9px; font-weight: 500; }
+.set-advance-confirm { grid-template-rows: auto auto auto; }
+.set-advance-summary { display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: center; gap: 10px; padding: 24px 4px; text-align: center; }
+.set-advance-summary strong { font-size: 13px; }
+.set-advance-score { color: var(--mobile-green-dark); font-size: 24px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.set-advance-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 9px; }
+.set-advance-actions button { min-height: 52px; font-size: 13px; font-weight: 800; }
+.set-advance-actions .confirm { border: 0; background: var(--mobile-green); color: #fff; }
 
 .loading-state { display: grid; place-items: center; align-content: center; gap: 13px; width: 100%; height: 100%; padding: 24px; color: var(--mobile-muted); text-align: center; }
 .loading-state p { margin: 0; }
@@ -220,8 +233,9 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   .record-content { padding-right: 9px; padding-left: 9px; }
   .point-actions { gap: 7px; }
   .point-button { gap: 5px; padding: 6px 4px; }
-  .reason-grid { gap: 5px; }
-  .reason-grid span { font-size: 10px; }
+  .rally-count-grid { gap: 4px; }
+  .reason-tags { gap: 5px; }
+  .reason-tags button { padding-right: 8px; padding-left: 8px; }
   .history-actions { gap: 7px; }
   .history-button { padding-right: 4px; padding-left: 4px; }
   .history-heading { gap: 5px; }

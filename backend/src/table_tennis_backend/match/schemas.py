@@ -12,6 +12,10 @@ class MatchCreateRequest(BaseModel):
     initial_server: str = "me"
     my_player_name: str = "自分"
     opponent_player_name: str = "相手"
+    venue: str = ""
+    event_type: str = "シングルス"
+    memo: str = ""
+    best_of: int = Field(default=5, ge=5, le=7)
 
 
 class MatchUpdateRequest(BaseModel):

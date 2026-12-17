@@ -183,6 +183,10 @@ def create_match_api(req: MatchCreateRequest) -> dict:
         initial_server=req.initial_server,
         my_player_name=req.my_player_name.strip() or "自分",
         opponent_player_name=req.opponent_player_name.strip() or "相手",
+        venue=req.venue.strip(),
+        event_type=req.event_type.strip() or "シングルス",
+        memo=req.memo,
+        best_of=req.best_of,
     )
     match = fetch_match(match_id)
     if not match:

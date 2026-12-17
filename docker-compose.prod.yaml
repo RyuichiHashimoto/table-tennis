@@ -1,0 +1,72 @@
+# 公開用。直接 up せず scripts/deploy-prod.sh (make prod-deploy VERSION=x.y.z) から使う。
+# 開発用とはプロジェクト名・ネットワーク・DB が別なので、同じマシンで同時に動かせる。
+# ホストにはポートを公開せず、外部からは Cloudflare Tunnel 経由でのみ届く。
+name: table-tennis-prod
+
+services:
+
+  table-tennis-backend:
+    image: table-tennis-backend:${APP_VERSION:?make prod-deploy VERSION=x.y.z を使ってください}
+    build:
+      context: ${APP_SRC:-.}/backend
+      target: prod
+      additional_contexts:
+        jobs: ${APP_SRC:-.}/jobs
+    env_file:
+      - .env.prod
+    environment:
+      VIDEO_DB_PATH: /app/data/tt_analyzer.db
+    volumes:
+      - backend_data:/app/data
+    depends_on:
+      table-tennis-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  table-tennis-frontend:
+    image: table-tennis-frontend:${APP_VERSION}
+    build:
+      context: ${APP_SRC:-.}/frontend
+      target: prod
+    environment:
+      FRONTEND_API_BASE: ${FRONTEND_API_BASE:?}
+    restart: unless-stopped
+
+  table-tennis-db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?}
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      TZ: ${TZ:-Asia/Tokyo}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?}
+    depends_on:
+      table-tennis-backend:
+        condition: service_healthy
+      table-tennis-frontend:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  backend_data:

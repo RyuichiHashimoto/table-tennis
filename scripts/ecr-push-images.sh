@@ -98,7 +98,7 @@ build_and_push() {
   create_repository_if_needed "$repository"
 
   echo "Building $image_uri"
-  docker build -t "$image_uri" -f "$dockerfile" "$context_dir"
+  docker build --target prod --build-context "jobs=$PROJECT_ROOT/jobs" -t "$image_uri" -f "$dockerfile" "$context_dir"
 
   echo "Pushing $image_uri"
   docker push "$image_uri"
