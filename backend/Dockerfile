@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.6
-FROM python:3.12-slim
+FROM python:3.12-slim AS base
 
 # 基本設定
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -19,6 +19,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 RUN curl -LsSf https://astral.sh/uv/install.sh | sh
 ENV PATH="/root/.local/bin:${PATH}"
 
+EXPOSE 8000
+
+# ---- 開発用: ソースは docker-compose.yaml でマウントする ----
+FROM base AS dev
+
 # 依存関係ファイルを先にコピー（キャッシュ効かせる）
 COPY pyproject.toml uv.lock* ./
 
@@ -29,8 +34,20 @@ RUN uv sync
 # アプリ本体
 COPY src ./src
 
-EXPOSE 8000
+ENV PATH="/app/.venv/bin:/root/.local/bin:${PATH}"
+
+CMD ["uvicorn", "table_tennis_backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# ---- 公開用: ソースと uv.lock で固定した依存をイメージに含める ----
+FROM base AS prod
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+
+COPY src ./src
+# jobs/ は backend/ の外にあるため、compose の additional_contexts で渡す
+COPY --from=jobs . ./jobs
 
 ENV PATH="/app/.venv/bin:/root/.local/bin:${PATH}"
 
-CMD ["uvicorn", "table_tennis_backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--log-config", "/app/logging.yaml"]
+CMD ["uvicorn", "table_tennis_backend.main:app", "--host", "0.0.0.0", "--port", "8000"]

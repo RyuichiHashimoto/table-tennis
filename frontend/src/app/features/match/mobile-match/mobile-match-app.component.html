@@ -47,7 +47,23 @@
           <b>−</b>
         </div>
         <div class="score-side opponent"><span>相手</span><strong>{{ score.op }}</strong></div>
-        <div class="server-row"><span [class.opponent]="server === 'op'">{{ server === 'me' ? '自分' : '相手' }}サーブ</span></div>
+        <div class="score-footer">
+          <button
+            type="button"
+            class="server-button"
+            [class.opponent]="server === 'op'"
+            [disabled]="isSavingServer"
+            [attr.aria-label]="(server === 'me' ? '相手' : '自分') + 'サービスに切り替える'"
+            (click)="toggleServer()"
+          >{{ server === 'me' ? '自分' : '相手' }}サービス</button>
+          <button
+            *ngIf="nextSetNo !== undefined"
+            type="button"
+            class="set-advance-button"
+            [disabled]="hasPendingRally"
+            (click)="openSetAdvanceConfirmation('manual')"
+          >セット更新 <span aria-hidden="true">›</span></button>
+        </div>
       </section>
 
       <section class="rally-card" [class.recording]="recordingState !== 'idle'">
@@ -167,7 +183,7 @@
         <dl>
           <div><dt>大会名</dt><dd>{{ match?.title || '未設定' }}</dd></div>
           <div><dt>試合形式</dt><dd>{{ match?.bestOf }}ゲーム制</dd></div>
-          <div><dt>開始時サーブ</dt><dd>{{ match?.initialServer === 'me' ? '自分' : '相手' }}</dd></div>
+          <div><dt>開始時サービス</dt><dd>{{ match?.initialServer === 'me' ? '自分' : '相手' }}</dd></div>
           <div><dt>記録数</dt><dd>{{ rallies.length }}ラリー</dd></div>
         </dl>
       </section>
@@ -211,6 +227,30 @@
     <button type="button" class="sheet-save" [disabled]="isSavingCorrection" (click)="savePointMove()">{{ isSavingCorrection ? '保存中…' : '変更を保存' }}</button>
   </section>
 
+  <!-- セット更新確認 -->
+  <div class="sheet-backdrop" *ngIf="isSetAdvanceConfirmOpen" (click)="closeSetAdvanceConfirmation()"></div>
+  <section class="bottom-sheet set-advance-confirm" *ngIf="isSetAdvanceConfirmOpen" role="dialog" aria-modal="true" aria-labelledby="set-advance-title">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <header class="sheet-header">
+      <div>
+        <h2 id="set-advance-title">セットを更新しますか？</h2>
+        <p *ngIf="setAdvanceSource === 'automatic'">{{ setWinnerLabel }}が11点以上かつ2点差となり、セット終了条件を満たしました。</p>
+        <p *ngIf="setAdvanceSource === 'manual'">現在のスコアを確定し、次のセットへ進みます。</p>
+      </div>
+      <button type="button" aria-label="閉じる" [disabled]="isUpdatingSet" (click)="closeSetAdvanceConfirmation()">×</button>
+    </header>
+    <div class="sheet-scroll set-advance-summary">
+      <strong>第{{ selectedSet }}ゲーム</strong>
+      <span class="set-advance-score">{{ score.me }} - {{ score.op }}</span>
+      <span aria-hidden="true">→</span>
+      <strong>第{{ nextSetNo }}ゲーム</strong>
+    </div>
+    <div class="set-advance-actions">
+      <button type="button" [disabled]="isUpdatingSet" (click)="closeSetAdvanceConfirmation()">まだ更新しない</button>
+      <button type="button" class="confirm" [disabled]="isUpdatingSet" (click)="confirmSetAdvance()">{{ isUpdatingSet ? '更新中…' : 'セット更新' }}</button>
+    </div>
+  </section>
+
   <!-- 得失点記録ボトムシート -->
   <div class="sheet-backdrop" *ngIf="recordingState === 'editing' || recordingState === 'saving'" (click)="closeResultPanel()"></div>
   <section
@@ -240,9 +280,18 @@
       </section>
 
       <section class="sheet-step">
-        <h3><span>2</span> {{ pendingWinner === 'me' ? '得点' : '失点' }}の理由を選択 <small>1つ選択</small></h3>
-        <div class="reason-grid">
-          <button *ngFor="let reason of reasons" type="button" [class.active]="selectedReason === reason.value" (click)="selectedReason = reason.value; formError = ''">
+        <h3><span>2</span> ラリー数を選択 <small>必須</small></h3>
+        <div class="rally-count-grid" role="group" aria-label="ラリー数">
+          <button *ngFor="let option of rallyCountOptions" type="button" [class.active]="rallyLenBucket === option.value" (click)="rallyLenBucket = option.value; formError = ''">
+            {{ option.label }}
+          </button>
+        </div>
+      </section>
+
+      <section class="sheet-step">
+        <h3><span>3</span> {{ pendingWinner === 'me' ? '得点' : '失点' }}理由を選択 <small>複数選択可</small></h3>
+        <div class="reason-tags">
+          <button *ngFor="let reason of reasons" type="button" [class.active]="selectedReasons.has(reason.value)" [attr.aria-pressed]="selectedReasons.has(reason.value)" (click)="selectReason(reason.value)">
             <b aria-hidden="true">{{ reason.icon }}</b><span>{{ reason.label }}</span>
           </button>
         </div>

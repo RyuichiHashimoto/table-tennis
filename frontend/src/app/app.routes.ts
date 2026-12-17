@@ -13,7 +13,7 @@ import { MobileMatchPreviewPageComponent } from './features/match/pages/mobile-m
 import { DashboardPageComponent } from './features/dashboard/pages/dashboard-page.component';
 
 export const appRoutes: Routes = [
-  { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+  { path: '', pathMatch: 'full', redirectTo: 'schedule' },
   { path: 'matches', component: MatchesListPageComponent },
   { path: 'schedule', component: SchedulePageComponent },
   { path: 'dashboard', component: DashboardPageComponent },

@@ -37,6 +37,12 @@ restart-backend-container: down-backend-container up-backend-container
 log-backend-container:
 	docker logs table-tennis-backend -f 
 
+run-schedule-job:
+	docker compose exec -T table-tennis-backend uv run python -m jobs.schedule.job
+
+run-video-analysis-job:
+	docker compose exec -T table-tennis-backend uv run python -m jobs.video_analysis.job $(ARGS)
+
 ## ------------------  DB ------------------
 
 up-db-container:
@@ -63,3 +69,21 @@ exec-backend:
 
 exec-frontend:
 	docker exec -it table-tennis-frontend /bin/bash
+
+## ------------------  公開用 (docker-compose.prod.yaml)  ------------------
+
+# 例: make prod-deploy VERSION=0.2.0  (古いタグを指定すればロールバックになる)
+prod-deploy:
+	./scripts/deploy-prod.sh $(VERSION)
+
+# logs / ps / down では APP_VERSION の値は使われないが、compose の必須変数なので仮の値を渡す
+PROD_COMPOSE = APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.yaml
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f
+
+prod-ps:
+	$(PROD_COMPOSE) ps
+
+prod-down:
+	$(PROD_COMPOSE) down

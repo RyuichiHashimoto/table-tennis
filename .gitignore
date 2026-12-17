@@ -5,8 +5,9 @@
 data/
 backend/__pycache__/
 frontend/.angular/
-uv.lock
+/uv.lock
 .env
+.env.prod
 tt_analyzer.db
 .vscode/
 *.pyc

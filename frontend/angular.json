@@ -33,7 +33,11 @@
         "serve": {
           "builder": "@angular-devkit/build-angular:dev-server",
           "options": {
-            "buildTarget": "tt-analyzer-frontend:build"
+            "buildTarget": "tt-analyzer-frontend:build",
+            "allowedHosts": [
+              ".trycloudflare.com",
+              "ytc-tt.app"
+            ]
           }
         }
       }

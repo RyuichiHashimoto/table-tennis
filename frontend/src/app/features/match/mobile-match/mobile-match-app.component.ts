@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Flag, Info, LucideAngularModule, Minus, Play, Plus, SkipBack, Undo2 } from 'lucide-angular';
 import { Match, PointInsertion, PointMoveHistory, Rally, Side } from '../../table-tennis/models/models';
 import { AppStateService, MatchInputState } from '../../table-tennis/services/app-state.service';
-import { nextServer } from './mobile-match.logic';
+import { isSetComplete, nextServer, oppositeSide } from './mobile-match.logic';
 import { MobileScreen } from './mobile-match.models';
 
 type RecordingState = 'idle' | 'recording' | 'editing' | 'saving';
@@ -27,6 +27,11 @@ interface ReasonOption {
   icon: string;
 }
 
+interface RallyCountOption {
+  value: string;
+  label: string;
+}
+
 interface PointRow extends Rally {
   myScore: number;
   opponentScore: number;
@@ -39,6 +44,7 @@ interface YouTubePlayer {
   cueVideoById(videoId: string): void;
   seekTo(seconds: number, allowSeekAhead: boolean): void;
   getCurrentTime(): number;
+  getPlayerState(): number;
   destroy(): void;
 }
 
@@ -107,7 +113,8 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
   rallyStartTime?: number;
   rallyEndTime?: number;
   pendingWinner: Side = 'me';
-  selectedReason?: RallyReason;
+  rallyLenBucket = '';
+  selectedReasons = new Set<RallyReason>();
   note = '';
   currentTime = 0;
   isPlayerReady = false;
@@ -129,23 +136,35 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
   insertAfterPointId?: number;
   isMovePreviewOpen = false;
   isSavingCorrection = false;
+  isSavingServer = false;
+  isSetAdvanceConfirmOpen = false;
+  isUpdatingSet = false;
+  setAdvanceSource: 'manual' | 'automatic' = 'manual';
   correctionError = '';
   latestMove?: PointMoveHistory;
   private correctionOperationId = '';
 
   readonly scoreReasons: ReasonOption[] = [
     { value: 'own_attack_success', label: '自分の攻撃成功', icon: '⚡' },
-    { value: 'serve_point', label: 'サーブで得点', icon: '◉' },
+    { value: 'serve_point', label: 'サービスで得点', icon: '◉' },
     { value: 'receive_point', label: 'レシーブで得点', icon: '↶' },
     { value: 'opponent_error', label: '相手のミス', icon: '▲' },
     { value: 'other', label: 'その他', icon: '…' },
   ];
   readonly lossReasons: ReasonOption[] = [
     { value: 'own_attack_error', label: '自分の攻撃ミス', icon: '⚠' },
-    { value: 'serve_error', label: 'サーブミス', icon: '◉' },
+    { value: 'serve_error', label: 'サービスミス', icon: '◉' },
     { value: 'receive_error', label: 'レシーブミス', icon: '↶' },
     { value: 'opponent_attack_success', label: '相手の攻撃成功', icon: '⚡' },
     { value: 'other', label: 'その他', icon: '…' },
+  ];
+  readonly rallyCountOptions: RallyCountOption[] = [
+    { value: '1', label: '1' },
+    { value: '2', label: '2' },
+    { value: '3', label: '3' },
+    { value: '4', label: '4' },
+    { value: '5', label: '5' },
+    { value: '6+', label: '6以上' },
   ];
 
   private matchUuid = '';
@@ -154,6 +173,7 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
   private timeTimer?: ReturnType<typeof setInterval>;
   private toastTimer?: ReturnType<typeof setTimeout>;
   private playerInitToken = 0;
+  private resumeAfterSetAdvancePrompt = false;
 
   constructor(
     private readonly state: AppStateService,
@@ -254,6 +274,75 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
 
   get server(): Side {
     return nextServer(this.score, this.match?.initialServer ?? 'me');
+  }
+
+  get nextSetNo(): number | undefined {
+    return this.availableSets.find((setNo) => setNo > this.selectedSet);
+  }
+
+  get setWinnerLabel(): string {
+    return this.score.me > this.score.op ? '自分' : '相手';
+  }
+
+  openSetAdvanceConfirmation(source: 'manual' | 'automatic' = 'manual'): void {
+    if (this.hasPendingRally || this.isSetAdvanceConfirmOpen) return;
+    if (this.nextSetNo === undefined) {
+      if (source === 'manual') this.showToast('これ以上更新できるセットはありません');
+      return;
+    }
+    this.setAdvanceSource = source;
+    this.resumeAfterSetAdvancePrompt = source === 'automatic' || this.player?.getPlayerState() === PLAYER_PLAYING;
+    this.player?.pauseVideo();
+    this.isSetAdvanceConfirmOpen = true;
+  }
+
+  closeSetAdvanceConfirmation(): void {
+    if (this.isUpdatingSet) return;
+    this.isSetAdvanceConfirmOpen = false;
+    if (this.resumeAfterSetAdvancePrompt) this.player?.playVideo();
+    this.resumeAfterSetAdvancePrompt = false;
+  }
+
+  async confirmSetAdvance(): Promise<void> {
+    const nextSetNo = this.nextSetNo;
+    if (nextSetNo === undefined || this.isUpdatingSet) return;
+
+    const nextInputState = { ...this.inputState, form: { ...this.inputState.form, setNo: nextSetNo } };
+    this.isUpdatingSet = true;
+    try {
+      await this.state.saveMatchInputState(this.matchUuid, nextInputState);
+      this.selectedSet = nextSetNo;
+      this.inputState = nextInputState;
+      this.isSetAdvanceConfirmOpen = false;
+      this.showToast(`第${nextSetNo}ゲームへ更新しました`);
+      if (this.resumeAfterSetAdvancePrompt) this.player?.playVideo();
+      this.resumeAfterSetAdvancePrompt = false;
+    } catch (error) {
+      this.showToast(this.errorMessage(error, 'セットを更新できませんでした'));
+    } finally {
+      this.isUpdatingSet = false;
+    }
+  }
+
+  async toggleServer(): Promise<void> {
+    if (!this.match || this.isSavingServer) return;
+
+    const previousMatch = this.match;
+    const initialServer = oppositeSide(previousMatch.initialServer);
+    this.match = { ...previousMatch, initialServer };
+    this.isSavingServer = true;
+
+    try {
+      const updatedMatch = await this.state.updateMatchInitialServer(this.matchUuid, initialServer);
+      if (!updatedMatch) throw new Error('試合情報が見つかりませんでした。');
+      this.match = updatedMatch;
+      this.showToast(`${this.server === 'me' ? '自分' : '相手'}サービスに変更しました`);
+    } catch (error) {
+      this.match = previousMatch;
+      this.showToast(this.errorMessage(error, 'サービスを変更できませんでした'));
+    } finally {
+      this.isSavingServer = false;
+    }
   }
 
   get rallyNumber(): number {
@@ -487,7 +576,8 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
     if (time === undefined) return;
     this.rallyStartTime = time;
     this.rallyEndTime = undefined;
-    this.selectedReason = undefined;
+    this.rallyLenBucket = '';
+    this.selectedReasons.clear();
     this.note = '';
     this.recordingState = 'recording';
     this.showToast('ラリーの記録を開始しました');
@@ -502,7 +592,8 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
   private clearRallyDraft(): void {
     this.rallyStartTime = undefined;
     this.rallyEndTime = undefined;
-    this.selectedReason = undefined;
+    this.rallyLenBucket = '';
+    this.selectedReasons.clear();
     this.note = '';
     this.formError = '';
   }
@@ -513,7 +604,8 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
     if (time === undefined) return;
     this.rallyEndTime = Math.max(time, this.rallyStartTime ?? time);
     this.pendingWinner = winner;
-    this.selectedReason = undefined;
+    this.rallyLenBucket = '';
+    this.selectedReasons.clear();
     this.formError = '';
     this.player?.pauseVideo();
     this.recordingState = 'editing';
@@ -522,7 +614,16 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
   changeWinner(winner: Side): void {
     if (this.pendingWinner === winner) return;
     this.pendingWinner = winner;
-    this.selectedReason = undefined;
+    this.selectedReasons.clear();
+    this.formError = '';
+  }
+
+  selectReason(reason: RallyReason): void {
+    const next = new Set(this.selectedReasons);
+    if (next.has(reason)) next.delete(reason);
+    else next.add(reason);
+    this.selectedReasons = next;
+    this.formError = '';
   }
 
   closeResultPanel(): void {
@@ -534,8 +635,13 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
 
   async saveRally(): Promise<void> {
     if (this.recordingState !== 'editing' || this.rallyStartTime === undefined || this.rallyEndTime === undefined) return;
-    if (!this.selectedReason) {
-      this.formError = '得失点理由を1つ選択してください。';
+    if (!this.rallyLenBucket) {
+      this.formError = 'ラリー数を選択してください。';
+      return;
+    }
+    const selectedReasons = [...this.selectedReasons];
+    if (!selectedReasons.length) {
+      this.formError = `${this.pendingWinner === 'me' ? '得点' : '失点'}理由を選択してください。`;
       return;
     }
     this.recordingState = 'saving';
@@ -548,13 +654,13 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
         server: this.server,
         serveType: '',
         receiveType: '',
-        rallyLenBucket: '',
+        rallyLenBucket: this.rallyLenBucket,
         pointWinner: this.pendingWinner,
-        endReason: this.selectedReason,
+        endReason: selectedReasons[0],
         endSide: '',
         my3rd: 'none',
         my3rdResult: 'na',
-        resultTags: [this.selectedReason],
+        resultTags: selectedReasons,
         tStart: this.roundTime(this.rallyStartTime),
         tEnd: this.roundTime(this.rallyEndTime),
         note: this.note.trim(),
@@ -563,9 +669,10 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
       const winnerLabel = this.pendingWinner === 'me' ? '得点' : '失点';
       this.recordingState = 'idle';
       this.clearRallyDraft();
-      this.player?.playVideo();
       this.videoEnded = false;
       this.showToast(`${winnerLabel}を記録しました`);
+      if (isSetComplete(this.score) && this.nextSetNo !== undefined) this.openSetAdvanceConfirmation('automatic');
+      else this.player?.playVideo();
     } catch (error) {
       this.recordingState = 'editing';
       this.formError = this.errorMessage(error, '記録を保存できませんでした。入力内容は保持されています。');
