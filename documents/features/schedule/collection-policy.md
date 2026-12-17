@@ -105,6 +105,7 @@ LLM 抽出結果の根拠（`evidence`）も DB に残す（開発者ページ�
 - **User-Agent**: プロジェクトを識別できる値にする（既存の `TT-Analyzer-Schedule/1.0`）。連絡先を含めるかどうかは未決。
 - **LLM のコスト**: 収集元ごとに本文のハッシュを保存し、前回と同じなら LLM 抽出を省く。
   - ハッシュの保存用に、収集元ページのテーブル（`url`, `content_hash`, `last_fetched_at`, `last_extracted_at`）を追加する。ハッシュは一覧ページと、そこから辿った要項 PDF のそれぞれに持つ。
+  - **実装済み（2026-12-17）**: テーブル `schedule_source_pages` を追加した。上の 4 項目に加えて、抽出の版（`extractor_version`）と抽出結果（`extracted_events`）も持つ。本文と版が前回と同じなら、保存してある抽出結果を使う。robots.txt の確認も実装した。詳細は [jobs/schedule/README.md](../../../jobs/schedule/README.md)。
 - **LLM の利用元と予算**: 既存の OpenAI を使い続ける。予算は**月 1,000 円**を上限の目安とする。
   - **モデルは gpt-6-luna に切り替える。** gpt-4.1 は API での提供が **2027-01-14 に終了**し、OpenAI の移行先の推奨が gpt-6-luna になっている。
   - 2026-12-15 時点の単価（100 万トークンあたり）:

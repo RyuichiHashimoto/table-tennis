@@ -58,6 +58,23 @@ class ExtractedSchedule(BaseModel):
     events: list[ExtractedEvent]
 
 
+class SourcePageCache(BaseModel):
+    """収集元ページの前回の本文ハッシュと抽出結果。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    url: str
+    content_hash: str
+    extractor_version: str
+    extracted_events: list[ExtractedEvent]
+    last_fetched_at: datetime
+    last_extracted_at: datetime
+
+    def matches(self, content_hash: str, extractor_version: str) -> bool:
+        """本文と抽出の版が前回と同じなら True（LLM 抽出を省ける）。"""
+        return self.content_hash == content_hash and self.extractor_version == extractor_version
+
+
 class DiscoveredSource(BaseModel):
     """Web検索で発見した大会情報ページ。"""
 
@@ -102,6 +119,7 @@ class SourceImportResult(BaseModel):
     found: int = 0
     imported: int = 0
     skipped: int = 0
+    llm_skipped: bool = False
     error: str | None = None
 
 

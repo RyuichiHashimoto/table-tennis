@@ -1,17 +1,26 @@
 import json
 import unittest
 from contextlib import nullcontext
-from datetime import datetime, timezone
-from unittest.mock import patch
+from datetime import datetime, timedelta, timezone
+from unittest.mock import ANY, patch
 
 from pydantic import ValidationError
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
-from jobs.schedule.extractor import _build_payload, _parse_response, _split_text
-from jobs.schedule.schemas import DiscoveredSource, ExtractedEvent, SourceDocument, SourceImportResult
+from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
+from jobs.schedule.robots import RobotsChecker, RobotsDisallowedError, robots_url_for
+from jobs.schedule.schemas import (
+    DiscoveredSource,
+    ExtractedEvent,
+    SourceDocument,
+    SourceImportResult,
+    SourcePageCache,
+)
 from jobs.schedule.service import (
+    _import_source,
     _normalize_events,
+    hash_document_text,
     _trusted_detail_url,
     configured_allowed_domains,
     configured_import_mode,
@@ -181,6 +190,7 @@ class ScheduleServiceTest(unittest.TestCase):
         import_source.assert_called_once_with(
             "https://www.jtta.or.jp/events",
             allowed_domains=["jtta.or.jp"],
+            robots=ANY,
         )
 
     def test_untrusted_llm_url_falls_back_to_source(self) -> None:
@@ -210,6 +220,209 @@ class ScheduleServiceTest(unittest.TestCase):
         )
         self.assertEqual(1, len(records))
         self.assertEqual(2, skipped)
+
+
+
+def sample_event(**update: object) -> ExtractedEvent:
+    event = ExtractedEvent(
+        external_id=None,
+        title="テスト大会",
+        # 保存の対象期間（過去 1 日〜 550 日先）に入る日付にする
+        starts_at=datetime.now(timezone.utc) + timedelta(days=30),
+        venue="テスト体育館",
+        competition="シングルス",
+        detail_url=None,
+        status="scheduled",
+        evidence="1月2日開催",
+        confidence=0.9,
+    )
+    return event.model_copy(update=update)
+
+
+class AllowAllRobots:
+    """robots.txt の確認を常に許可するテスト用の判定器。"""
+
+    def ensure_allowed(self, url: str) -> None:
+        return None
+
+
+@patch("jobs.schedule.service.save_source_page_cache")
+@patch("jobs.schedule.service.save_schedule_records", return_value=1)
+@patch("jobs.schedule.service.extract_schedule")
+@patch("jobs.schedule.service.load_source_page_cache")
+@patch("jobs.schedule.service.fetch_source")
+class SourcePageCacheTest(unittest.TestCase):
+    """本文が前回と同じときに LLM 抽出を省く仕組みのテスト。"""
+
+    def cache_for(self, source: SourceDocument, **update: object) -> SourcePageCache:
+        cache = SourcePageCache(
+            url=source.source_url,
+            content_hash=hash_document_text(source.text),
+            extractor_version=extractor_version(),
+            extracted_events=[sample_event(title="保存済みの大会")],
+            last_fetched_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            last_extracted_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+        )
+        return cache.model_copy(update=update)
+
+    def test_skips_llm_when_text_and_version_are_unchanged(
+        self, fetch, load_cache, extract, save_records, save_cache
+    ) -> None:
+        source = document()
+        fetch.return_value = source
+        load_cache.return_value = self.cache_for(source)
+
+        result = _import_source(source.source_url, robots=AllowAllRobots())
+
+        extract.assert_not_called()
+        self.assertTrue(result.llm_skipped)
+        self.assertEqual("保存済みの大会", save_records.call_args.args[1][0].title)
+        saved = save_cache.call_args.args[0]
+        # 抽出した日時は前回のまま、取得した日時は今回の値になる
+        self.assertEqual(datetime(2026, 12, 1, tzinfo=timezone.utc), saved.last_extracted_at)
+        self.assertEqual(source.fetched_at, saved.last_fetched_at)
+
+    def test_calls_llm_when_text_changed(self, fetch, load_cache, extract, save_records, save_cache) -> None:
+        source = document(text="新しい大会情報")
+        fetch.return_value = source
+        load_cache.return_value = self.cache_for(source, content_hash=hash_document_text("古い大会情報"))
+        extract.return_value = [sample_event(title="新しい大会")]
+
+        result = _import_source(source.source_url, robots=AllowAllRobots())
+
+        extract.assert_called_once_with(source)
+        self.assertFalse(result.llm_skipped)
+        saved = save_cache.call_args.args[0]
+        self.assertEqual(hash_document_text("新しい大会情報"), saved.content_hash)
+        self.assertEqual("新しい大会", saved.extracted_events[0].title)
+
+    def test_calls_llm_when_extractor_version_changed(
+        self, fetch, load_cache, extract, save_records, save_cache
+    ) -> None:
+        source = document()
+        fetch.return_value = source
+        load_cache.return_value = self.cache_for(source, extractor_version="old-version")
+        extract.return_value = [sample_event()]
+
+        result = _import_source(source.source_url, robots=AllowAllRobots())
+
+        extract.assert_called_once()
+        self.assertFalse(result.llm_skipped)
+
+    def test_calls_llm_on_first_run(self, fetch, load_cache, extract, save_records, save_cache) -> None:
+        fetch.return_value = document()
+        load_cache.return_value = None
+        extract.return_value = []
+
+        result = _import_source("https://example.com/events", robots=AllowAllRobots())
+
+        extract.assert_called_once()
+        self.assertIsNone(result.error)
+        # 大会が 0 件でも記録し、次の回は LLM を省けるようにする
+        save_cache.assert_called_once()
+
+    def test_does_not_record_hash_when_saving_events_fails(
+        self, fetch, load_cache, extract, save_records, save_cache
+    ) -> None:
+        fetch.return_value = document()
+        load_cache.return_value = None
+        extract.return_value = [sample_event()]
+        save_records.side_effect = RuntimeError("db error")
+
+        result = _import_source("https://example.com/events", robots=AllowAllRobots())
+
+        self.assertEqual("db error", result.error)
+        save_cache.assert_not_called()
+
+    def test_json_sources_do_not_use_cache(self, fetch, load_cache, extract, save_records, save_cache) -> None:
+        fetch.return_value = document("json", json.dumps({"events": []}))
+
+        result = _import_source("https://example.com/events", robots=AllowAllRobots())
+
+        self.assertIsNone(result.error)
+        load_cache.assert_not_called()
+        save_cache.assert_not_called()
+
+    def test_version_changes_with_model(self, *_mocks: object) -> None:
+        self.assertNotEqual(extractor_version("model-a"), extractor_version("model-b"))
+        self.assertEqual(extractor_version("model-a"), extractor_version("model-a"))
+
+
+class RobotsCheckerTest(unittest.TestCase):
+    """robots.txt の確認のテスト。通信はせず、取得結果を差し替える。"""
+
+    def checker(self, status: int, body: str = "") -> tuple[RobotsChecker, list[str]]:
+        requested: list[str] = []
+
+        def fetcher(url: str) -> tuple[int, str]:
+            requested.append(url)
+            return status, body
+
+        return RobotsChecker(fetcher=fetcher), requested
+
+    def test_robots_url_uses_same_site(self) -> None:
+        self.assertEqual(
+            "https://example.com:8443/robots.txt",
+            robots_url_for("https://example.com:8443/guide/list.html?year=2026"),
+        )
+
+    def test_allows_path_not_disallowed(self) -> None:
+        checker, _ = self.checker(200, "User-agent: *\nDisallow: /admin/\n")
+        checker.ensure_allowed("https://example.com/guide/list.html")
+
+    def test_rejects_disallowed_path(self) -> None:
+        checker, _ = self.checker(200, "User-agent: *\nDisallow: /admin/\n")
+        with self.assertRaises(RobotsDisallowedError):
+            checker.ensure_allowed("https://example.com/admin/page.html")
+
+    def test_rule_for_our_user_agent_applies(self) -> None:
+        body = "User-agent: TT-Analyzer-Schedule\nDisallow: /\n\nUser-agent: *\nDisallow:\n"
+        checker, _ = self.checker(200, body)
+        with self.assertRaises(RobotsDisallowedError):
+            checker.ensure_allowed("https://example.com/guide/list.html")
+
+    def test_missing_robots_allows_all(self) -> None:
+        checker, _ = self.checker(404)
+        checker.ensure_allowed("https://example.com/guide/list.html")
+
+    def test_forbidden_robots_disallows_all(self) -> None:
+        checker, _ = self.checker(403)
+        with self.assertRaises(RobotsDisallowedError):
+            checker.ensure_allowed("https://example.com/guide/list.html")
+
+    def test_server_error_stops_fetching(self) -> None:
+        checker, _ = self.checker(503)
+        with self.assertRaises(SourceFetchError):
+            checker.ensure_allowed("https://example.com/guide/list.html")
+
+    def test_fetches_robots_once_per_site(self) -> None:
+        checker, requested = self.checker(200, "User-agent: *\nDisallow:\n")
+        checker.ensure_allowed("https://example.com/a.html")
+        checker.ensure_allowed("https://example.com/b.pdf")
+        checker.ensure_allowed("https://other.example/c.html")
+        self.assertEqual(["https://example.com/robots.txt", "https://other.example/robots.txt"], requested)
+
+    def test_fetch_failure_is_remembered_for_the_site(self) -> None:
+        requested: list[str] = []
+
+        def failing_fetcher(url: str) -> tuple[int, str]:
+            requested.append(url)
+            raise SourceFetchError("timeout")
+
+        checker = RobotsChecker(fetcher=failing_fetcher)
+        for path in ("a.html", "b.html"):
+            with self.assertRaises(SourceFetchError):
+                checker.ensure_allowed(f"https://example.com/{path}")
+        self.assertEqual(1, len(requested))
+
+    @patch("jobs.schedule.service.fetch_source")
+    def test_disallowed_source_is_not_fetched(self, fetch) -> None:
+        checker, _ = self.checker(200, "User-agent: *\nDisallow: /\n")
+
+        result = _import_source("https://example.com/events", robots=checker)
+
+        fetch.assert_not_called()
+        self.assertIn("robots.txt disallows", result.error or "")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,8 @@ from table_tennis_backend.schedule.config import configured_source_urls
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
-from jobs.schedule.extractor import extract_schedule
+from jobs.schedule.extractor import extract_schedule, extractor_version
+from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
     ExtractedEvent,
     ImportMode,
@@ -20,9 +21,15 @@ from jobs.schedule.schemas import (
     ScheduleRecord,
     SourceDocument,
     SourceImportResult,
+    SourcePageCache,
 )
 from jobs.schedule.sources import fetch_source
-from jobs.schedule.store import save_schedule_records, schedule_job_lock
+from jobs.schedule.store import (
+    load_source_page_cache,
+    save_schedule_records,
+    save_source_page_cache,
+    schedule_job_lock,
+)
 
 
 DEFAULT_MIN_CONFIDENCE = 0.65
@@ -81,25 +88,75 @@ def run_schedule_import(
             urls = [source.url for source in discover_sources(search_prompt, allowed_domains=domains)]
             if not urls:
                 raise RuntimeError("agent mode did not discover any verifiable source URLs")
-        results = [_import_source(url, allowed_domains=domains if selected_mode == "agent" else None) for url in urls]
+        source_domains = domains if selected_mode == "agent" else None
+        # robots.txt はサイトごとに 1 回の実行で 1 度だけ取得する
+        robots = RobotsChecker(allowed_domains=source_domains)
+        results = [_import_source(url, allowed_domains=source_domains, robots=robots) for url in urls]
 
     return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results)
 
 
-def _import_source(source_url: str, *, allowed_domains: list[str] | None = None) -> SourceImportResult:
+def _import_source(
+    source_url: str,
+    *,
+    allowed_domains: list[str] | None = None,
+    robots: RobotsChecker | None = None,
+) -> SourceImportResult:
     try:
+        (robots or RobotsChecker(allowed_domains=allowed_domains)).ensure_allowed(source_url)
         document = fetch_source(source_url, allowed_domains=allowed_domains)
-        events = parse_json_schedule(document) if document.kind == "json" else extract_schedule(document)
+        cache: SourcePageCache | None = None
+        llm_skipped = False
+        if document.kind == "json":
+            events = parse_json_schedule(document)
+        else:
+            events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)
         imported = save_schedule_records(source_url, records) if records else 0
+        # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
+        if cache is not None:
+            save_source_page_cache(cache)
         return SourceImportResult(
             source_url=source_url,
             found=len(events),
             imported=imported,
             skipped=skipped,
+            llm_skipped=llm_skipped,
         )
     except Exception as exc:
         return SourceImportResult(source_url=source_url, error=str(exc))
+
+
+def _extract_with_cache(document: SourceDocument) -> tuple[list[ExtractedEvent], SourcePageCache, bool]:
+    """本文と抽出の版が前回と同じなら保存済みの抽出結果を使い、違えば LLM で抽出する。
+
+    戻り値は (大会の一覧, 記録する内容, LLM を省いたか)。
+    """
+    content_hash = hash_document_text(document.text)
+    version = extractor_version()
+    previous = load_source_page_cache(document.source_url)
+    if previous is not None and previous.matches(content_hash, version):
+        events = previous.extracted_events
+        extracted_at = previous.last_extracted_at
+        llm_skipped = True
+    else:
+        events = extract_schedule(document)
+        extracted_at = document.fetched_at
+        llm_skipped = False
+    cache = SourcePageCache(
+        url=document.source_url,
+        content_hash=content_hash,
+        extractor_version=version,
+        extracted_events=events,
+        last_fetched_at=document.fetched_at,
+        last_extracted_at=extracted_at,
+    )
+    return events, cache, llm_skipped
+
+
+def hash_document_text(text: str) -> str:
+    """取り出した本文のハッシュを返す。HTML の書き方だけの変化では値が変わらない。"""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _normalize_events(
