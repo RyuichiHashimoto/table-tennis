@@ -26,16 +26,16 @@ flowchart LR
 
 ### 主なカラムの意味
 
-| カラム | 意味 | 取得元 JSON のキー（左から優先） |
-|---|---|---|
-| `provider_url` | どの取得元から来たか。`SCHEDULE_SOURCE_URL` の値 | （設定値） |
-| `external_id` | 取得元でのイベント ID | `id` / `external_id` / `uuid`。無ければ `"{starts_at}:{title}"` を合成 |
-| `title` | 大会名・試合名（必須） | `title` / `name` / `event_name` / `tournament` |
-| `starts_at` | 開始日時（必須） | `starts_at` / `start_at` / `startTime` / `date` / `scheduled_at` |
-| `venue` | 開催地。無ければ空文字 | `venue` / `location` / `place` |
-| `competition` | 大会区分・リーグ・カテゴリ。無ければ空文字 | `competition` / `league` / `category` |
-| `source_url` | イベント詳細の URL。無ければ `provider_url` と同じ | `url` / `source_url` / `link` |
-| `fetched_at` | 最後に取得・更新した日時 | （DB の `now()`） |
+  | カラム | 意味 | 取得元 JSON のキー（左から優先） |
+  |---|---|---|
+  | `provider_url` | どの取得元から来たか。`SCHEDULE_SOURCE_URL` の値 | （設定値） |
+  | `external_id` | 取得元でのイベント ID | `id` / `external_id` / `uuid`。無ければ `"{starts_at}:{title}"` を合成 |
+  | `title` | 大会名・試合名（必須） | `title` / `name` / `event_name` / `tournament` |
+  | `starts_at` | 開始日時（必須） | `starts_at` / `start_at` / `startTime` / `date` / `scheduled_at` |
+  | `venue` | 開催地。無ければ空文字 | `venue` / `location` / `place` |
+  | `competition` | 大会区分・リーグ・カテゴリ。無ければ空文字 | `competition` / `league` / `category` |
+  | `source_url` | イベント詳細の URL。無ければ `provider_url` と同じ | `url` / `source_url` / `link` |
+  | `fetched_at` | 最後に取得・更新した日時 | （DB の `now()`） |
 
 ### 約束ごと
 
@@ -46,6 +46,8 @@ flowchart LR
 - **テーブル作成は `init_schedule_store()` の `create_all`。** 既存テーブルへのカラム追加は反映されない（マイグレーション未導入）。
 
 ## 未解決・検討中
+
+以下の2点は [collection-policy.md](collection-policy.md) で方針を決定済み（未実装）。
 
 - 画面にはシングル／ダブルス／団体の絞り込みがあるが、種目を表すカラムが無い。`event_type` などの追加を検討する。
 - 取得元から消えた予定の扱い（削除する／非表示フラグを付ける）。

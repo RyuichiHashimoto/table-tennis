@@ -16,7 +16,7 @@ from jobs.schedule.schemas import ExtractedEvent, ExtractedSchedule, SourceDocum
 
 
 OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses"
-DEFAULT_MODEL = "gpt-4.1"
+DEFAULT_MODEL = "gpt-6-luna"
 DEFAULT_TIMEOUT_SEC = 180
 DEFAULT_CHUNK_CHARS = 60_000
 CHUNK_OVERLAP_CHARS = 1_000
@@ -57,7 +57,10 @@ def _build_payload(document: SourceDocument, content: str, model: str) -> dict[s
             "あなたは卓球大会の公式情報から開催予定を抽出する担当者です。"
             "入力に明記された情報だけを使用し、推測や一般知識で補完しないでください。"
             "日時には必ず明記されたUTCオフセットを含めてください。日本国内は+09:00です。"
-            "時刻または開催日が不明な項目はeventsへ含めないでください。"
+            "開催日が分かる大会はすべてeventsへ含めてください。"
+            "開始時刻が書かれていない場合は、その日の00:00:00+09:00としてください。"
+            "開催日が不明な項目はeventsへ含めないでください。"
+            "複数日にわたる大会は1件とし、starts_atは初日としてください。"
             "中止・延期はstatusで区別し、根拠となる短い原文をevidenceへ入れてください。"
             "detail_urlは入力中に存在するURLだけを使用してください。"
         ),
