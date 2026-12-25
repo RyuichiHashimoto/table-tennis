@@ -13,6 +13,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pypdf import PdfReader
 
+from jobs.schedule.p4match import is_p4match_list
 from jobs.schedule.schemas import SourceDocument, SourceKind
 
 
@@ -163,6 +164,8 @@ def normalize_domain(domain: str) -> str:
 
 
 def _detect_kind(source_url: str, content_type: str) -> SourceKind:
+    if is_p4match_list(source_url):
+        return "p4match"
     path = urlparse(source_url).path.lower()
     if content_type == "application/pdf" or path.endswith(".pdf"):
         return "pdf"
@@ -177,7 +180,8 @@ def _extract_text(raw: bytes, kind: SourceKind, source_url: str) -> str:
         return "\n\n".join(page.extract_text() or "" for page in reader.pages)
 
     decoded = raw.decode("utf-8", errors="replace")
-    if kind == "json":
+    # JSON と P4match の一覧は、LLM を使わずに変換するので元の文字列のまま渡す
+    if kind in {"json", "p4match"}:
         return decoded
 
     parser = _HtmlTextExtractor(source_url)
