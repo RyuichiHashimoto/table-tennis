@@ -43,7 +43,7 @@ flowchart LR
 - **取得元から消えたイベントは削除されない。** refresh は upsert のみなので、中止・削除された予定は DB に残り続ける。
 - **`external_id` を合成した場合の注意:** 取得元が ID を持たないと `starts_at` と `title` から ID を作るため、日時や名前が変わると別イベントとして新しい行が増える（古い行は残る）。
 - **日時はすべてタイムゾーン付き（TIMESTAMPTZ）。** 取得元の値にタイムゾーンが無い場合は UTC として扱う。
-- **テーブル作成は `init_schedule_store()` の `create_all`。** 既存テーブルへのカラム追加は反映されない（マイグレーション未導入）。
+- **テーブルの作成・変更は Alembic の版で行う**（[db-migration.md](../../operations/db-migration.md)）。backend の起動時に最新の版まで適用される。
 
 ## 未解決・検討中
 

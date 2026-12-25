@@ -83,7 +83,7 @@ class PointMoveTransactionTest(unittest.TestCase):
 
     def test_move_and_undo_keep_point_identity_and_video_times(self) -> None:
         expected = self.expected_points()
-        with patch.object(models, "get_engine", return_value=self.engine), patch.object(models, "init_match_store"):
+        with patch.object(models, "get_engine", return_value=self.engine):
             history = models.move_points(
                 "match-1", point_ids=[2], target_set_no=5, insertion="start",
                 insert_after_point_id=None, client_operation_id="operation-1", expected_points=expected,
@@ -111,7 +111,7 @@ class PointMoveTransactionTest(unittest.TestCase):
 
     def test_invalid_insertion_rolls_back_all_changes(self) -> None:
         expected = self.expected_points()
-        with patch.object(models, "get_engine", return_value=self.engine), patch.object(models, "init_match_store"):
+        with patch.object(models, "get_engine", return_value=self.engine):
             with self.assertRaisesRegex(ValueError, "insertion point"):
                 models.move_points(
                     "match-1", point_ids=[2], target_set_no=5, insertion="after",
@@ -124,7 +124,7 @@ class PointMoveTransactionTest(unittest.TestCase):
     def test_stale_expected_state_is_rejected(self) -> None:
         expected = self.expected_points()
         expected[0]["sort_order"] = 99.0
-        with patch.object(models, "get_engine", return_value=self.engine), patch.object(models, "init_match_store"):
+        with patch.object(models, "get_engine", return_value=self.engine):
             with self.assertRaisesRegex(RuntimeError, "reload"):
                 models.move_points(
                     "match-1", point_ids=[2], target_set_no=5, insertion="end",

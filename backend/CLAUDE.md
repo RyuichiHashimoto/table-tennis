@@ -46,9 +46,9 @@ backend/
 
 ## データストア構造
 
-- `match/store.py` → `data/matches/index.sqlite`（試合インデックス） + 試合ごとの SQLite ファイル（ラリーデータ）
-- `video/store.py` → `tt_analyzer.db`（`downloaded_videos` テーブル）
-- `common/db.py` → 共通 SQLite 接続
+- `match/models.py` → PostgreSQL（試合・ポイント・タグ定義など）
+- `video/store.py` → PostgreSQL の `downloaded_videos` テーブル（以前は SQLite の `tt_analyzer.db`）
+- `common/postgresqldb.py` → PostgreSQL への接続（`get_engine()`）
 
 ---
 
@@ -92,7 +92,7 @@ class RallyCreateRequest(BaseModel):
 - DB読み取りには `pd.read_sql_query()` を使い、DataFrame として返す
 - `None` を含むDataFrame をdictに変換する際は `_safe_records(df)` を使う
 - `match/store.py` の関数を通じてデータにアクセスする（`main.py` で直接 sqlite3 を呼ばない）
-- マイグレーションは `init_match_store()` / `init_video_store()` 内の `CREATE TABLE IF NOT EXISTS` と `ALTER TABLE` で行う
+- PostgreSQL のテーブルの作成・変更は Alembic の版（`src/table_tennis_backend/migrations/versions/`）で行う。`create_all` や `ALTER TABLE` をコードから直接実行しない。手順は `documents/operations/db-migration.md`
 
 ```python
 # ✅ 良い例（プレースホルダー使用）

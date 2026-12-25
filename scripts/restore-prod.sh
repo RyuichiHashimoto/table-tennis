@@ -36,7 +36,20 @@ if ! "${compose[@]}" exec -T table-tennis-db \
   echo "復元に失敗しました。DB は変更されていません。サイトは停止中です (再開: make prod-deploy VERSION=...)" >&2
   exit 1
 fi
-"${compose[@]}" cp "$src/tt_analyzer.db" table-tennis-backend:/app/data/tt_analyzer.db
 
 [ ${#running[@]} -eq 0 ] || "${compose[@]}" start "${running[@]}"
+
+# 動画の管理情報を SQLite に持っていたころのバックアップなら、その記録を PostgreSQL へ写す
+if [ -f "$src/tt_analyzer.db" ]; then
+  # 起動時の版の適用が終わるまで待つ（APP_VERSION が仮の値なので up ではなく start を使う）
+  "${compose[@]}" start table-tennis-backend
+  for _ in $(seq 60); do
+    "${compose[@]}" exec -T table-tennis-backend curl -fsS http://localhost:8000/health > /dev/null 2>&1 && break
+    sleep 2
+  done
+  "${compose[@]}" cp "$src/tt_analyzer.db" table-tennis-backend:/tmp/restore-tt_analyzer.db
+  "${compose[@]}" exec -T table-tennis-backend \
+    python -m table_tennis_backend.video.import_sqlite /tmp/restore-tt_analyzer.db
+  "${compose[@]}" exec -T table-tennis-backend rm -f /tmp/restore-tt_analyzer.db
+fi
 echo "復元が完了しました。"

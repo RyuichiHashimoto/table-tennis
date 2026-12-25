@@ -9,7 +9,6 @@ from urllib.parse import urlparse
 from table_tennis_backend.match.models import fetch_match_input_state
 from table_tennis_backend.video.store import (
     fetch_downloaded_video_by_source_url,
-    init_video_store,
     upsert_downloaded_video,
 )
 from table_tennis_backend.video.video_analysis import download_video, fetch_video_info, get_video_duration_sec
@@ -38,7 +37,6 @@ def prepare_source(requested_url: str, out_dir: str) -> SourceVideo:
         )
 
     resolved_url, match_uuid = resolve_source_url(requested)
-    init_video_store()
     existing = fetch_downloaded_video_by_source_url(resolved_url)
     if not existing.empty:
         candidate = str(existing.iloc[0].get("local_path") or "")

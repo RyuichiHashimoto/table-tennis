@@ -70,6 +70,7 @@ LLM 抽出結果の根拠（`evidence`）も DB に残す（開発者ページ�
   3. 適用は `alembic upgrade head`。backend の起動前（コンテナの起動コマンドやデプロイ手順）に実行する。
   4. 起動時の `create_all`（`init_*_store()`）は Alembic に置き換えて廃止する。
 - 本番 DB に適用する前に、[backup.md](../../operations/backup.md) の手順でバックアップを取る。
+- **導入済み（2026-12-17）**: 起動時に `alembic upgrade head` 相当を実行する。Alembic 導入前の DB は、0001 のテーブルとカラムがそろっていれば自動で「適用済み」と記録する。手順は [db-migration.md](../../operations/db-migration.md)。
 - **既存データ**: 本番の `scheduled_matches` の行はテスト用なので、移行時に削除して作り直す。`postgres/seed/seed_schedule_samples.sql` も新しいスキーマに合わせて書き直す。
 
 ## 3. 重複の判定
