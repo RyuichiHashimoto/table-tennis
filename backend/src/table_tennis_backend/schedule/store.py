@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, Integer, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Integer, Text, UniqueConstraint, delete, select
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
@@ -33,6 +33,120 @@ class ScheduleSourcePage(Base):
     extracted_events: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
     last_fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     last_extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ScheduleSource(Base):
+    """大会日程の参照サイト（収集元）。設定画面で登録し、収集ジョブは有効なものだけを読む。"""
+
+    __tablename__ = "schedule_sources"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    region: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
+    memo: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    last_fetched_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_status: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_imported: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+SOURCE_EDITABLE_FIELDS = ("name", "url", "region", "enabled", "memo")
+
+
+class DuplicateSourceUrlError(ValueError):
+    """同じ URL の参照サイトがすでにある。"""
+
+
+def fetch_schedule_sources() -> list[dict[str, Any]]:
+    """参照サイトを登録順に返す。"""
+    with Session(get_engine()) as session:
+        rows = session.scalars(select(ScheduleSource).order_by(ScheduleSource.id.asc())).all()
+        return [_serialize_source(row) for row in rows]
+
+
+def fetch_enabled_source_urls() -> list[str]:
+    """有効な参照サイトの URL を登録順に返す。"""
+    with Session(get_engine()) as session:
+        statement = select(ScheduleSource.url).where(ScheduleSource.enabled.is_(True)).order_by(ScheduleSource.id.asc())
+        return list(session.scalars(statement).all())
+
+
+def create_schedule_source(values: dict[str, Any]) -> dict[str, Any]:
+    """参照サイトを登録する。URL が重複していたら DuplicateSourceUrlError。"""
+    with Session(get_engine()) as session:
+        _ensure_unique_url(session, values["url"])
+        row = ScheduleSource(**{key: values[key] for key in SOURCE_EDITABLE_FIELDS if key in values})
+        session.add(row)
+        session.commit()
+        session.refresh(row)
+        return _serialize_source(row)
+
+
+def update_schedule_source(source_id: int, values: dict[str, Any]) -> dict[str, Any] | None:
+    """参照サイトを更新する。無ければ None。URL が他と重複していたら DuplicateSourceUrlError。"""
+    with Session(get_engine()) as session:
+        row = session.get(ScheduleSource, source_id)
+        if row is None:
+            return None
+        if "url" in values and values["url"] != row.url:
+            _ensure_unique_url(session, values["url"])
+        for key in SOURCE_EDITABLE_FIELDS:
+            if key in values:
+                setattr(row, key, values[key])
+        row.updated_at = func.now()
+        session.commit()
+        session.refresh(row)
+        return _serialize_source(row)
+
+
+def delete_schedule_source(source_id: int) -> bool:
+    """参照サイトを削除する。消したら True。"""
+    with Session(get_engine()) as session:
+        result = session.execute(delete(ScheduleSource).where(ScheduleSource.id == source_id))
+        session.commit()
+        return bool(result.rowcount)
+
+
+def record_schedule_source_result(
+    url: str,
+    *,
+    fetched_at: datetime,
+    error: str | None,
+    imported: int | None,
+) -> None:
+    """収集ジョブの結果を参照サイトに記録する。登録されていない URL なら何もしない。"""
+    with Session(get_engine()) as session:
+        row = session.scalars(select(ScheduleSource).where(ScheduleSource.url == url)).first()
+        if row is None:
+            return
+        row.last_fetched_at = fetched_at
+        row.last_status = "error" if error else "ok"
+        row.last_error = error
+        row.last_imported = None if error else imported
+        session.commit()
+
+
+def _ensure_unique_url(session: Session, url: str) -> None:
+    if session.scalars(select(ScheduleSource.id).where(ScheduleSource.url == url)).first() is not None:
+        raise DuplicateSourceUrlError("a schedule source with the same URL already exists")
+
+
+def _serialize_source(row: ScheduleSource) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "url": row.url,
+        "region": row.region,
+        "enabled": row.enabled,
+        "memo": row.memo,
+        "last_fetched_at": row.last_fetched_at.isoformat() if row.last_fetched_at else None,
+        "last_status": row.last_status,
+        "last_error": row.last_error,
+        "last_imported": row.last_imported,
+    }
 
 
 def fetch_scheduled_matches() -> list[dict[str, Any]]:

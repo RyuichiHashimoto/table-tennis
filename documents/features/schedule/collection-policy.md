@@ -160,6 +160,7 @@ LLM 抽出結果の根拠（`evidence`）も DB に残す（開発者ページ�
 - 実行は backend コンテナの中で行う（`docker compose exec table-tennis-backend ...`）。jobs は backend コンテナに読み取り専用でマウント済み。コマンドの細部は実装時に確認する。
 - 起動は cron ではなく **systemd timer** で行い、**毎週金曜 20:00（JST）**に実行する。`Persistent=true` を付け、その時刻に公開用 PC が止まっていた場合は、次に起動したときに取り戻して実行する。
 - 収集元の URL は環境変数 `SCHEDULE_SOURCE_URLS`（カンマまたは改行区切り）に統一し、`.env.example` も合わせる。取得の経路はジョブに一本化する（`POST /schedule/refresh` は廃止）。
+  - **変更（2026-12-26）**: 収集元は設定画面「参照サイト」で登録し、DB の `schedule_sources` に保存するようにした。`SCHEDULE_SOURCE_URLS` は廃止し、その時点の 6 件を版 0004 の初期値として登録するようにした。`POST /schedule/refresh` は削除した。
 
 ### Discord 通知
 
@@ -192,7 +193,7 @@ Webhook の URL は環境変数で渡す。通知するのは**失敗したと�
 Web 検索で見つけた候補。**robots.txt・利用規約・ページ形式はまだ確認していない**。採用前に 1 件ずつ確認する。
 
 - 一覧ページから辿るのは **1 階層まで**（一覧 → 詳細ページまたは要項 PDF）。
-- 年度ごとに URL が変わる収集元は、年度替わりに `SCHEDULE_SOURCE_URLS` を**手で更新する**。
+- 年度ごとに URL が変わる収集元は、年度替わりに設定画面の参照サイトを**手で更新する**。
 
 2026-12-15 に robots.txt とトップページ（または一覧ページ）を取得して確認した結果。robots.txt が 404 のサイトは制限なしとして扱う。
 

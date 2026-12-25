@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from datetime import datetime
 import hashlib
 from typing import Iterator
 
 from sqlalchemy import text
 
 from table_tennis_backend.common.postgresqldb import get_engine
-from table_tennis_backend.schedule.store import fetch_source_page, save_source_page, upsert_scheduled_matches
+from table_tennis_backend.schedule.store import (
+    fetch_enabled_source_urls,
+    fetch_source_page,
+    record_schedule_source_result,
+    save_source_page,
+    upsert_scheduled_matches,
+)
 
-from jobs.schedule.schemas import ScheduleRecord, SourcePageCache
+from jobs.schedule.schemas import ScheduleRecord, SourceImportResult, SourcePageCache
 
 
 LOCK_NAME = "table-tennis:schedule-import"
@@ -56,4 +63,19 @@ def save_source_page_cache(cache: SourcePageCache) -> None:
         extracted_events=[event.model_dump(mode="json") for event in cache.extracted_events],
         fetched_at=cache.last_fetched_at,
         extracted_at=cache.last_extracted_at,
+    )
+
+
+def load_enabled_source_urls() -> list[str]:
+    """設定画面で登録した参照サイトのうち、有効なものの URL を返す。"""
+    return fetch_enabled_source_urls()
+
+
+def record_source_result(result: SourceImportResult, fetched_at: datetime) -> None:
+    """収集元ごとの結果（最終取得日時・取得状態）を参照サイトに記録する。"""
+    record_schedule_source_result(
+        result.source_url,
+        fetched_at=fetched_at,
+        error=result.error,
+        imported=result.imported,
     )

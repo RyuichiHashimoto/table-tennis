@@ -20,7 +20,7 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `p4match.py` | P4match の大会一覧をLLMを使わず大会情報へ変換し、指定した都道府県だけ残す | `SourceDocument` → `ExtractedEvent` |
 | `extractor.py` | HTML・PDF本文をLLMへ渡し、大会情報を構造化する | `SourceDocument` → `ExtractedEvent` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
-| `store.py` | PostgreSQLの重複実行ロック、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
+| `store.py` | PostgreSQLの重複実行ロック、参照サイトの読み出しと結果の記録、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
 | `__init__.py` | 外部へ公開するジョブ関数を定義する | `run_schedule_import` |
 
 Web画面へ日程を返すAPIは、このフォルダではなく
@@ -223,9 +223,27 @@ classDiagram
 リダイレクト先のサイトの robots.txt は確認しません（最初の URL のサイトで判定する）。
 同じホストへのアクセス間隔と `Crawl-delay` には、まだ対応していません。
 
-## 既定の収集元
+## 参照サイト（収集元）の管理
 
-公開用 PC の `.env.prod` の `SCHEDULE_SOURCE_URLS` に設定している収集元です（`.env.prod.example` にも同じものを書いている）。
+収集元は、Web の設定画面「参照サイト」（`/settings/tournaments`）で登録し、DB の `schedule_sources` テーブルに保存します。
+URL 指定モードで `--url` を付けずに実行すると、**有効になっている参照サイト**を登録順に処理します。
+以前の環境変数 `SCHEDULE_SOURCE_URLS` は廃止しました（[初期値](#参照サイトの初期値)）。
+
+| 画面の項目 | 内容 |
+|---|---|
+| サイト名・URL・対象地域・メモ | 登録する内容。URL は重複できない |
+| 有効／無効 | 無効にすると、収集ジョブで処理しない |
+| 最終取得日時・取得状態 | 収集ジョブが参照サイトごとに記録する。「取得失敗」にカーソルを合わせるとエラーの内容、「正常」なら保存件数が出る |
+
+API は `GET/POST /schedule/sources`、`PATCH/DELETE /schedule/sources/{id}` です。
+`--url` で渡した URL を処理したときも、同じ URL の参照サイトが登録されていれば、その結果を記録します。
+
+### 参照サイトの初期値
+
+Alembic の版 0004 を適用するとき（backend の起動時）に、次の 6 件を有効な参照サイトとして登録します。
+2026-12 時点で公開用 PC の `SCHEDULE_SOURCE_URLS` に設定していたもので、版 0004 のファイルに直接書いています
+（環境変数は読みません）。新しく作った DB にも同じ 6 件が入ります。
+`.env.prod` に残っている `SCHEDULE_SOURCE_URLS` の行は使われないので、消してかまいません。
 
 | 収集元 | URL | 読み方 |
 |---|---|---|
@@ -236,8 +254,8 @@ classDiagram
 | P4match（大阪・京都） | https://p4match.com/game/game_list.php?mode=legacy&kind=1 | LLM を使わない（下記） |
 | 東淀川卓球協会 | https://sites.google.com/view/higashiyodogawa-tta2/%E8%A9%A6%E5%90%88%E5%86%85%E5%AE%B9 | LLM |
 
-- 東淀川卓球協会のページ名は日本語（「試合内容」）なので、URL は**パーセントエンコードしたもの**を書きます。日本語のまま書くと取得できません。
-- 収集元を変えたら、backend のコンテナを作り直します（[公開用 PC で実行する](#公開用-pc-で実行する)）。
+- 東淀川卓球協会のページ名は日本語（「試合内容」）なので、URL は**パーセントエンコードしたもの**を登録します。日本語のまま登録すると取得できません。
+- 参照サイトの変更は、次に収集ジョブが動いたときに反映されます。コンテナの作り直しは要りません。
 
 ## P4match の一覧（LLM を使わない）
 
@@ -288,11 +306,10 @@ LLM を呼ばずに前回の抽出結果を使います。
 
 ### URL指定モード
 
-必要な環境変数を設定します。
+収集元は設定画面の参照サイトから読みます。環境変数は次のものを設定します。
 
 ```env
 SCHEDULE_IMPORT_MODE=url
-SCHEDULE_SOURCE_URLS=https://example.com/events,https://example.com/schedule.pdf
 OPENAI_API_KEY=...
 ```
 
@@ -410,7 +427,7 @@ APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.ya
    | `-T` | cron には端末が無いので必要 |
    | `>> … 2>&1` | 結果の JSON とエラーをログファイルに追記する |
 
-   収集元は `.env.prod` の `SCHEDULE_SOURCE_URLS` から読むので、引数は要りません。
+   収集元は設定画面の参照サイト（有効なもの）から読むので、引数は要りません。
 
 4. 登録と結果を確かめます。
 
