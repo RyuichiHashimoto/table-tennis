@@ -25,7 +25,6 @@ from jobs.schedule.service import (
     _trusted_detail_url,
     configured_allowed_domains,
     configured_import_mode,
-    configured_source_urls,
     run_schedule_import,
 )
 from jobs.schedule.sources import SourceFetchError, _validate_source_url
@@ -227,9 +226,40 @@ class SourceSecurityTest(unittest.TestCase):
 
 
 class ScheduleServiceTest(unittest.TestCase):
-    def test_source_urls_are_trimmed_and_deduplicated(self) -> None:
-        urls = configured_source_urls("https://a.example/x, https://b.example/y\nhttps://a.example/x")
-        self.assertEqual(["https://a.example/x", "https://b.example/y"], urls)
+    @patch("jobs.schedule.service.record_source_result")
+    @patch("jobs.schedule.service._import_source")
+    @patch("jobs.schedule.service.load_enabled_source_urls")
+    @patch("jobs.schedule.service.schedule_job_lock")
+    def test_url_mode_reads_enabled_sources_from_db_and_records_results(
+        self, job_lock, load_urls, import_source, record_result
+    ) -> None:
+        job_lock.return_value = nullcontext(True)
+        load_urls.return_value = ["https://a.example/x", "https://b.example/y"]
+        import_source.side_effect = [
+            SourceImportResult(source_url="https://a.example/x", found=2, imported=2),
+            SourceImportResult(source_url="https://b.example/y", error="failed to fetch source"),
+        ]
+
+        summary = run_schedule_import(mode="url")
+
+        self.assertFalse(summary.succeeded)
+        self.assertEqual(["https://a.example/x", "https://b.example/y"], [r.source_url for r in summary.results])
+        self.assertEqual(2, record_result.call_count)
+        self.assertEqual("failed to fetch source", record_result.call_args_list[1].args[0].error)
+
+    @patch("jobs.schedule.service.load_enabled_source_urls", return_value=[])
+    def test_url_mode_without_enabled_sources_is_an_error(self, _load_urls) -> None:
+        with self.assertRaises(ValueError):
+            run_schedule_import(mode="url")
+
+    @patch("jobs.schedule.service.record_source_result", side_effect=RuntimeError("db down"))
+    @patch("jobs.schedule.service._import_source")
+    @patch("jobs.schedule.service.schedule_job_lock")
+    def test_recording_failure_does_not_stop_import(self, job_lock, import_source, _record_result) -> None:
+        job_lock.return_value = nullcontext(True)
+        import_source.return_value = SourceImportResult(source_url="https://a.example/x", found=1, imported=1)
+        summary = run_schedule_import(["https://a.example/x"], mode="url")
+        self.assertTrue(summary.succeeded)
 
     def test_reads_mode_and_allowed_domains(self) -> None:
         self.assertEqual("agent", configured_import_mode("agent"))
@@ -238,10 +268,11 @@ class ScheduleServiceTest(unittest.TestCase):
             configured_allowed_domains("jtta.or.jp, tleague.jp\njtta.or.jp"),
         )
 
+    @patch("jobs.schedule.service.record_source_result")
     @patch("jobs.schedule.service._import_source")
     @patch("jobs.schedule.service.discover_sources")
     @patch("jobs.schedule.service.schedule_job_lock")
-    def test_agent_mode_imports_discovered_urls(self, job_lock, discover_sources, import_source) -> None:
+    def test_agent_mode_imports_discovered_urls(self, job_lock, discover_sources, import_source, _record_result) -> None:
         job_lock.return_value = nullcontext(True)
         discover_sources.return_value = [
             DiscoveredSource(url="https://www.jtta.or.jp/events", title="大会予定", reason="公式サイト")

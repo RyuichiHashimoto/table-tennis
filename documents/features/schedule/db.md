@@ -7,28 +7,30 @@
 
 ## テーブル: `scheduled_matches`
 
-外部の JSON エンドポイントから取得した大会・試合の予定を保持する。画面の日程タブ（カレンダーアイコン）が表示に使う。
+参照サイト（収集元）から収集ジョブが取得した大会・試合の予定を保持する。画面の日程タブ（カレンダーアイコン）が表示に使う。
 
 ### データの流れ
 
 ```mermaid
 flowchart LR
-  src["外部 JSON<br/>(SCHEDULE_SOURCE_URL)"] --> crawler["crawler.py<br/>crawl_schedule()"]
-  crawler -->|正規化| store["store.py<br/>upsert_scheduled_matches()"]
+  settings["設定画面 参照サイト"] -->|"/schedule/sources"| sources[("schedule_sources")]
+  sources -->|有効な URL| job["収集ジョブ<br/>jobs/schedule"]
+  job -->|正規化| store["store.py<br/>upsert_scheduled_matches()"]
   store --> db[("scheduled_matches")]
+  job -->|最終取得日時・取得状態| sources
   db --> api["GET /schedule"]
   api --> ui["フロント 日程画面"]
-  refresh["POST /schedule/refresh"] --> crawler
 ```
 
-- 書き込みは `POST /schedule/refresh` だけ。画面から手で登録・編集する経路はない。
+- 書き込みは収集ジョブ（[jobs/schedule/README.md](../../../jobs/schedule/README.md)）だけ。画面から大会を手で登録・編集する経路はない。
+  以前の `POST /schedule/refresh` は廃止した。
 - 読み出しは `GET /schedule`。`starts_at` の昇順で全件返す。
 
 ### 主なカラムの意味
 
   | カラム | 意味 | 取得元 JSON のキー（左から優先） |
   |---|---|---|
-  | `provider_url` | どの取得元から来たか。`SCHEDULE_SOURCE_URL` の値 | （設定値） |
+  | `provider_url` | どの取得元から来たか。参照サイトの URL | （参照サイト） |
   | `external_id` | 取得元でのイベント ID | `id` / `external_id` / `uuid`。無ければ `"{starts_at}:{title}"` を合成 |
   | `title` | 大会名・試合名（必須） | `title` / `name` / `event_name` / `tournament` |
   | `starts_at` | 開始日時（必須） | `starts_at` / `start_at` / `startTime` / `date` / `scheduled_at` |
@@ -44,6 +46,23 @@ flowchart LR
 - **`external_id` を合成した場合の注意:** 取得元が ID を持たないと `starts_at` と `title` から ID を作るため、日時や名前が変わると別イベントとして新しい行が増える（古い行は残る）。
 - **日時はすべてタイムゾーン付き（TIMESTAMPTZ）。** 取得元の値にタイムゾーンが無い場合は UTC として扱う。
 - **テーブルの作成・変更は Alembic の版で行う**（[db-migration.md](../../operations/db-migration.md)）。backend の起動時に最新の版まで適用される。
+
+## テーブル: `schedule_sources`
+
+大会日程の参照サイト（収集元）。設定画面「参照サイト」（`/settings/tournaments`）で登録・編集・削除し、
+収集ジョブは `enabled` が true の行の URL を処理する。
+
+| カラム | 意味 |
+|---|---|
+| `name` / `url` / `region` / `memo` | 画面で入力する内容。`url` は一意 |
+| `enabled` | false なら収集ジョブで処理しない |
+| `last_fetched_at` | 収集ジョブが最後に処理した日時 |
+| `last_status` | 最後の結果。`ok` か `error`。まだ処理していなければ NULL |
+| `last_error` | `error` のときのエラーの内容 |
+| `last_imported` | `ok` のときに `scheduled_matches` に保存した件数 |
+
+- 版 0004 で作った。初期値として、2026-12 時点の収集元 6 件を登録する（版のファイルに直接書いている。環境変数 `SCHEDULE_SOURCE_URLS` は廃止）。
+- 参照サイトを削除しても、その参照サイトから取得済みの `scheduled_matches` の行は消えない。
 
 ## 未解決・検討中
 

@@ -5,10 +5,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 import hashlib
 import os
+import sys
 from typing import cast
 from urllib.parse import urljoin, urlparse
-
-from table_tennis_backend.schedule.config import configured_source_urls
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
@@ -26,7 +25,9 @@ from jobs.schedule.schemas import (
 )
 from jobs.schedule.sources import fetch_source
 from jobs.schedule.store import (
+    load_enabled_source_urls,
     load_source_page_cache,
+    record_source_result,
     save_schedule_records,
     save_source_page_cache,
     schedule_job_lock,
@@ -71,9 +72,10 @@ def run_schedule_import(
     domains = allowed_domains if allowed_domains is not None else configured_allowed_domains()
 
     if selected_mode == "url":
-        urls = source_urls if source_urls is not None else configured_source_urls()
+        # URL を渡されなければ、設定画面で登録した有効な参照サイトを使う
+        urls = source_urls if source_urls is not None else load_enabled_source_urls()
         if not urls:
-            raise ValueError("SCHEDULE_SOURCE_URLS is not configured")
+            raise ValueError("no enabled schedule sources (register them on the settings page)")
     else:
         if source_urls:
             raise ValueError("source_urls cannot be used in agent mode")
@@ -92,7 +94,11 @@ def run_schedule_import(
         source_domains = domains if selected_mode == "agent" else None
         # robots.txt はサイトごとに 1 回の実行で 1 度だけ取得する
         robots = RobotsChecker(allowed_domains=source_domains)
-        results = [_import_source(url, allowed_domains=source_domains, robots=robots) for url in urls]
+        results = []
+        for url in urls:
+            result = _import_source(url, allowed_domains=source_domains, robots=robots)
+            _record_result(result)
+            results.append(result)
 
     return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results)
 
@@ -128,6 +134,14 @@ def _import_source(
         )
     except Exception as exc:
         return SourceImportResult(source_url=source_url, error=str(exc))
+
+
+def _record_result(result: SourceImportResult) -> None:
+    """参照サイトに結果を記録する。記録に失敗しても収集は続ける。"""
+    try:
+        record_source_result(result, datetime.now(timezone.utc))
+    except Exception as exc:  # noqa: BLE001 - 記録の失敗で収集を止めない
+        print(f"failed to record schedule source result for {result.source_url}: {exc}", file=sys.stderr)
 
 
 def _extract_with_cache(document: SourceDocument) -> tuple[list[ExtractedEvent], SourcePageCache, bool]:
