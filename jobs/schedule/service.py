@@ -13,6 +13,7 @@ from table_tennis_backend.schedule.config import configured_source_urls
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
 from jobs.schedule.extractor import extract_schedule, extractor_version
+from jobs.schedule.p4match import parse_p4match_list
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
     ExtractedEvent,
@@ -109,6 +110,8 @@ def _import_source(
         llm_skipped = False
         if document.kind == "json":
             events = parse_json_schedule(document)
+        elif document.kind == "p4match":
+            events = parse_p4match_list(document)
         else:
             events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)

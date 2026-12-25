@@ -17,6 +17,7 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `robots.py` | 収集元サイトの robots.txt を確認し、取得してよいか判定する | URL → 可否 |
 | `sources.py` | HTML・PDF・JSONを取得し、読めるテキストへ変換する | URL → `SourceDocument` |
 | `crawler.py` | JSONソースをLLMを使わず大会情報へ変換する | `SourceDocument` → `ExtractedEvent` |
+| `p4match.py` | P4match の大会一覧をLLMを使わず大会情報へ変換し、指定した都道府県だけ残す | `SourceDocument` → `ExtractedEvent` |
 | `extractor.py` | HTML・PDF本文をLLMへ渡し、大会情報を構造化する | `SourceDocument` → `ExtractedEvent` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
 | `store.py` | PostgreSQLの重複実行ロック、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
@@ -222,6 +223,42 @@ classDiagram
 リダイレクト先のサイトの robots.txt は確認しません（最初の URL のサイトで判定する）。
 同じホストへのアクセス間隔と `Crawl-delay` には、まだ対応していません。
 
+## 既定の収集元
+
+公開用 PC の `.env.prod` の `SCHEDULE_SOURCE_URLS` に設定している収集元です（`.env.prod.example` にも同じものを書いている）。
+
+| 収集元 | URL | 読み方 |
+|---|---|---|
+| i2unet（大阪） | https://i2unet.com/event/osaka?hl=ja | LLM |
+| 堺市（大阪） | https://sakai.h-osaka.jp/101.php | LLM |
+| three-star（大阪） | https://three-star-llc.com/collections/osaka | LLM |
+| 箕面市 秋季大会要項（PDF） | https://www.city.minoh.lg.jp/sports/news/documents/r8aki_04takkyu_youkou.pdf | LLM |
+| P4match（大阪・京都） | https://p4match.com/game/game_list.php?mode=legacy&kind=1 | LLM を使わない（下記） |
+| 東淀川卓球協会 | https://sites.google.com/view/higashiyodogawa-tta2/%E8%A9%A6%E5%90%88%E5%86%85%E5%AE%B9 | LLM |
+
+- 東淀川卓球協会のページ名は日本語（「試合内容」）なので、URL は**パーセントエンコードしたもの**を書きます。日本語のまま書くと取得できません。
+- 収集元を変えたら、backend のコンテナを作り直します（[公開用 PC で実行する](#公開用-pc-で実行する)）。
+
+## P4match の一覧（LLM を使わない）
+
+P4match の旧形式の一覧（`https://p4match.com/game/game_list.php?mode=legacy&kind=1`）は、全国の卓球大会
+（約 1,300 行、約 1MB）を 1 ページに並べた HTML です。LLM に渡すと費用がかかるので、`p4match.py` が
+各行の属性から直接読み取ります。
+
+| 読み取る内容 | 元にするもの |
+|---|---|
+| 都道府県 | 行の `data-city`（JIS の都道府県コード。26=京都府、27=大阪府） |
+| 日付 | 行の `data-date`（年つき） |
+| 開始時刻 | 表に表示されている時刻（`data-date` の時刻は開始の 30 分前なので使わない） |
+| 大会名・会場・種目 | 表のセル |
+| 詳細ページ | `game_detail.php?id=…` のリンク。`external_id` は `p4match-<id>` |
+
+- 残す都道府県は `SCHEDULE_P4MATCH_PREFECTURES`（カンマ区切りの番号）で変えられます。省略すると `26,27`（京都府・大阪府）です。
+- 同じ大会が一覧に 2 回載っていることがあるので、1 件にまとめます。
+- `kind=1` は卓球です（`kind=2` はラージボール卓球）。
+- 新形式の一覧（`game_list.php`）は、ブラウザの JavaScript で大会を読み込むため使えません。
+- 本文ハッシュの記録（次の節）は行いません。JSON と同じく、毎回読み直します。
+
 ## LLM 抽出の省略（本文ハッシュ）
 
 HTML・PDF の収集元では、取り出した本文のハッシュと抽出結果を `schedule_source_pages`
@@ -312,14 +349,7 @@ docker compose exec -T table-tennis-backend \
 使用します。さらに、プライベートIP、認証情報を含むURL、許可ドメイン外への
 アクセスとリダイレクトを拒否します。
 
-毎日午前3時10分に実行するcronの例です。
-
-```cron
-10 3 * * * cd /home/ryuichi/work/table-tennis && docker compose exec -T table-tennis-backend uv run python -m jobs.schedule.job
-```
-
-cronを設定するホストのタイムゾーンを確認してください。大会日時の抽出では
-日本標準時 `Asia/Tokyo` を使用します。
+公開用 PC で定期的に実行する方法は、[週 1 回自動で実行する（cron）](#週-1-回自動で実行するcron) を見てください。
 
 ### 公開用 PC で実行する
 
@@ -334,8 +364,70 @@ APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.ya
   `make prod-deploy VERSION=x.y.z` でイメージを作り直すまで反映されません。
 - `.env.prod` の `OPENAI_API_KEY` がコメントアウトされていると、HTML・PDF の収集元は
   すべてエラーになります。
-- 開発環境で `.env` を書き換えたときは、コンテナを作り直してから実行します
-  （`make restart-backend-container`）。`exec` では `.env` が読み直されません。
+- `.env.prod` を書き換えたときは、backend のコンテナを作り直してから実行します。`exec` では読み直されません。
+  イメージは作り直さなくてよいです。`APP_VERSION` には、いま動かしている版を書きます。
+
+  ```bash
+  APP_VERSION=0.3.0 docker compose --env-file .env.prod -f docker-compose.prod.yaml \
+    up -d --no-build --force-recreate table-tennis-backend
+  ```
+
+- 開発環境で `.env` を書き換えたときは、`make restart-backend-container` でコンテナを作り直します。
+
+### 週 1 回自動で実行する（cron）
+
+公開用 PC の cron で、**毎週月曜日**の午前 3 時 10 分に実行します。
+
+1. リポジトリの絶対パスとタイムゾーンを確かめます。
+
+   ```bash
+   cd <リポジトリのフォルダ>      # 山かっこごと実際の場所に置き換える
+   pwd                           # 表示された絶対パスを手順 3 で使う
+   which docker                  # docker の場所（多くは /usr/bin/docker）
+   timedatectl | grep "Time zone"
+   ```
+
+   cron はこの PC のタイムゾーンで時刻を解釈します。`Asia/Tokyo` でなければ、
+   手順 3 の行の上に `CRON_TZ=Asia/Tokyo` の行を足します。
+
+2. ログを置くフォルダを作ります。
+
+   ```bash
+   mkdir -p ~/logs
+   ```
+
+3. `crontab -e` を開き、末尾に次の 1 行を足して保存します。`/home/pachi/table-tennis` は手順 1 の `pwd` の結果に、
+   `/usr/bin/docker` は `which docker` の結果に置き換えます。
+
+   ```cron
+   10 3 * * 1 cd /home/pachi/table-tennis && APP_VERSION=unused /usr/bin/docker compose --env-file .env.prod -f docker-compose.prod.yaml exec -T table-tennis-backend python -m jobs.schedule.job >> $HOME/logs/schedule-job.log 2>&1
+   ```
+
+   | 部分 | 意味 |
+   |---|---|
+   | `10 3 * * 1` | 毎週月曜日の 3 時 10 分に動く（左から 分・時・日・月・曜日。曜日は 0=日曜 … 6=土曜） |
+   | `/usr/bin/docker` | cron は `PATH` が狭いので、docker をフルパスで書く |
+   | `-T` | cron には端末が無いので必要 |
+   | `>> … 2>&1` | 結果の JSON とエラーをログファイルに追記する |
+
+   収集元は `.env.prod` の `SCHEDULE_SOURCE_URLS` から読むので、引数は要りません。
+
+4. 登録と結果を確かめます。
+
+   ```bash
+   crontab -l                              # 登録した行が表示されるか
+   tail -n 50 ~/logs/schedule-job.log      # 月曜日の 3 時 10 分を過ぎてから結果を見る
+   ```
+
+   曜日を変えたいときは、最後の `1` を変えます（例: 土曜日なら `10 3 * * 6`）。
+   すぐに試したいときは、一時的に時刻を数分後・毎日（例: 今が 14:00 なら `5 14 * * *`）にして登録し、
+   動いたら元に戻します。
+
+注意点:
+
+- 前回の実行がまだ終わっていなければ、ジョブは DB のロックを取れずにすぐ終わります（終了コード `1`）。二重には保存されません。
+- `.env.prod` を変えたら、backend のコンテナを作り直します（上の `up -d --no-build --force-recreate`）。cron の行は変えなくてよいです。
+- 新しい版をデプロイしても、cron の行は変えなくてよいです（動いているコンテナで実行するため `APP_VERSION=unused` のままでよい）。
 
 ## 結果の見方
 

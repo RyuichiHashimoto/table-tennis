@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
 from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
+from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
 from jobs.schedule.robots import RobotsChecker, RobotsDisallowedError, robots_url_for
 from jobs.schedule.schemas import (
     DiscoveredSource,
@@ -67,6 +68,74 @@ class JsonCrawlerTest(unittest.TestCase):
         events = parse_json_schedule(source)
         self.assertEqual("event-1", events[0].external_id)
         self.assertEqual("テスト大会", events[0].title)
+
+
+P4MATCH_ROW = """
+<tr class="list_item" data-id="{id}" data-city="{city}" data-date="2027-04-04 13:00:00" data-regist_date="2026-12-23">
+  <td class="d-none d-sm-table-cell city">{pref}</td>
+  <td class='str-red'>04/04(日)<br>13:30</td>
+  <td data-name="大会">
+    <p class="name"><a href="/game/game_detail.php?id={id}" data-new_text="New"> 第2回 {name} </a></p>
+    <p>吹田卓球センター</p>
+  </td>
+  <td data-event="混S">混S</td>
+  <td data-format="1" class="d-none d-sm-table-cell"><a href="/support/help/game_format.php">P4MATCH戦</a></td>
+</tr>
+"""
+
+
+def p4match_document(*rows: str) -> SourceDocument:
+    return SourceDocument(
+        source_url="https://p4match.com/game/game_list.php?mode=legacy&kind=1",
+        content_type="text/html",
+        kind="p4match",
+        text="<table><tbody>" + "".join(rows) + "</tbody></table>",
+        fetched_at=datetime.now(timezone.utc),
+    )
+
+
+class P4matchListTest(unittest.TestCase):
+    def test_detects_list_url(self) -> None:
+        self.assertTrue(is_p4match_list("https://p4match.com/game/game_list.php?mode=legacy&kind=1"))
+        self.assertFalse(is_p4match_list("https://p4match.com/game/game_detail.php?id=1"))
+        self.assertFalse(is_p4match_list("https://example.com/game/game_list.php"))
+
+    def test_keeps_only_target_prefectures_and_deduplicates(self) -> None:
+        source = p4match_document(
+            P4MATCH_ROW.format(id=1, city=27, pref="大阪府", name="大阪P4"),
+            P4MATCH_ROW.format(id=2, city=13, pref="東京都", name="東京P4"),
+            P4MATCH_ROW.format(id=1, city=27, pref="大阪府", name="大阪P4"),
+        )
+        events = parse_p4match_list(source, frozenset({26, 27}))
+        self.assertEqual(1, len(events))
+        event = events[0]
+        self.assertEqual("p4match-1", event.external_id)
+        self.assertEqual("第2回 大阪P4", event.title)
+        self.assertEqual("吹田卓球センター", event.venue)
+        self.assertEqual("P4match（混S）", event.competition)
+        self.assertEqual("/game/game_detail.php?id=1", event.detail_url)
+        # data-date（13:00）ではなく、表示されている開始時刻（13:30）を使う
+        self.assertEqual(datetime(2027, 4, 4, 4, 30, tzinfo=timezone.utc), event.starts_at)
+
+    def test_detail_url_is_trusted_and_resolved(self) -> None:
+        source = p4match_document(P4MATCH_ROW.format(id=5, city=26, pref="京都府", name="京都P4"))
+        records, skipped = _normalize_events(
+            source, parse_p4match_list(source, frozenset({26})), now=datetime(2027, 1, 1, tzinfo=timezone.utc)
+        )
+        self.assertEqual(0, skipped)
+        self.assertEqual("https://p4match.com/game/game_detail.php?id=5", records[0].source_url)
+
+    def test_rejects_page_without_rows(self) -> None:
+        with self.assertRaises(ValueError):
+            parse_p4match_list(p4match_document(), frozenset({27}))
+
+    def test_reads_prefectures(self) -> None:
+        self.assertEqual(frozenset({26, 27}), configured_prefectures(""))
+        self.assertEqual(frozenset({27, 28}), configured_prefectures("27, 28"))
+        with self.assertRaises(ValueError):
+            configured_prefectures("大阪")
+        with self.assertRaises(ValueError):
+            configured_prefectures("48")
 
 
 class ExtractorTest(unittest.TestCase):

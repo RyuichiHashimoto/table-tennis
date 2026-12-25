@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-SourceKind = Literal["html", "pdf", "json"]
+SourceKind = Literal["html", "pdf", "json", "p4match"]
 EventStatus = Literal["scheduled", "cancelled", "postponed"]
 ImportMode = Literal["url", "agent"]
 MAX_DISCOVERED_SOURCES = 10
