@@ -14,8 +14,6 @@ services:
         jobs: ${APP_SRC:-.}/jobs
     env_file:
       - .env.prod
-    environment:
-      VIDEO_DB_PATH: /app/data/tt_analyzer.db
     volumes:
       - backend_data:/app/data
     depends_on:

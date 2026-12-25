@@ -8,7 +8,7 @@
 | 公開サーバ `backups/` | 7 | `scripts/backup-prod.sh` |
 | NAS | 30 | `scripts/nas-pull-backup.sh` |
 
-対象は PostgreSQL と `tt_analyzer.db`（動画の管理情報）。
+対象は PostgreSQL（動画の管理情報も含む）。動画の管理情報は以前は SQLite の `tt_analyzer.db` にあったが、PostgreSQL へ移した（[db-migration.md](db-migration.md)）。
 **動画ファイルと `.env.prod` は含まない。** `.env.prod` はパスワード管理ソフトなどに控えておく。
 
 以下の `<...>` は自分の環境に合わせて読み替える。

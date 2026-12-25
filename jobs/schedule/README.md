@@ -241,7 +241,7 @@ LLM を呼ばずに前回の抽出結果を使います。
   次の回で抽出し直します。
 - 前回の抽出結果を使った回も、大会は `scheduled_matches` に保存し直します。
 - JSON の収集元は LLM を使わないので、記録しません。
-- テーブルは backend の起動時（`init_schedule_store()`）に作られます。
+- テーブルは Alembic の版 0002 で作られ、backend の起動時に適用されます。
 - 強制的に抽出し直したいときは、その URL の行を `schedule_source_pages` から削除します。
 
 `ExtractedEvent.starts_at` はタイムゾーン必須です。タイムゾーンがない日時、

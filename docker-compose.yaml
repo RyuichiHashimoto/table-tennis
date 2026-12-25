@@ -19,7 +19,8 @@ services:
     depends_on:
       table-tennis-db:
         condition: service_healthy
-    command: uv run uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000 --reload
+    # 起動前に DB を最新の版へ進める（失敗したら backend を起動しない）
+    command: sh -c "uv run python -m table_tennis_backend.common.migrate && exec uv run uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000 --reload"
     container_name: table-tennis-backend
     restart: unless-stopped
 

@@ -35,10 +35,6 @@ class ScheduleSourcePage(Base):
     last_extracted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
-def init_schedule_store() -> None:
-    Base.metadata.create_all(get_engine(), tables=[ScheduledMatch.__table__, ScheduleSourcePage.__table__])
-
-
 def fetch_scheduled_matches() -> list[dict[str, Any]]:
     with Session(get_engine()) as session:
         rows = session.query(ScheduledMatch).order_by(ScheduledMatch.starts_at.asc()).all()

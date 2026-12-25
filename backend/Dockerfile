@@ -36,7 +36,8 @@ COPY src ./src
 
 ENV PATH="/app/.venv/bin:/root/.local/bin:${PATH}"
 
-CMD ["uvicorn", "table_tennis_backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 起動前に DB を最新の版へ進める（失敗したら backend を起動しない）
+CMD ["sh", "-c", "python -m table_tennis_backend.common.migrate && exec uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000"]
 
 # ---- 公開用: ソースと uv.lock で固定した依存をイメージに含める ----
 FROM base AS prod
@@ -50,4 +51,5 @@ COPY --from=jobs . ./jobs
 
 ENV PATH="/app/.venv/bin:/root/.local/bin:${PATH}"
 
-CMD ["uvicorn", "table_tennis_backend.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# 起動前に DB を最新の版へ進める（失敗したら backend を起動しない）
+CMD ["sh", "-c", "python -m table_tennis_backend.common.migrate && exec uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000"]

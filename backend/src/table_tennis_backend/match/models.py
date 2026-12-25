@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any
 
 import pandas as pd
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, Text, text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
@@ -135,29 +135,8 @@ class PointMoveHistory(Base):
     undone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, comment="取り消し日時。")
 
 
-def init_match_store() -> None:
-    """PostgreSQL に試合、ポイント、入力状態テーブルを作成する。"""
-    engine = get_engine()
-    Base.metadata.create_all(
-        engine,
-        tables=[Match.__table__, Point.__table__, InputState.__table__, PointMoveHistory.__table__],
-    )
-    with engine.begin() as connection:
-        connection.execute(text("ALTER TABLE matches ADD COLUMN IF NOT EXISTS venue TEXT NOT NULL DEFAULT ''"))
-        connection.execute(text("ALTER TABLE matches ADD COLUMN IF NOT EXISTS event_type TEXT NOT NULL DEFAULT 'シングルス'"))
-        connection.execute(text("ALTER TABLE matches ADD COLUMN IF NOT EXISTS memo TEXT NOT NULL DEFAULT ''"))
-        connection.execute(text("ALTER TABLE matches ADD COLUMN IF NOT EXISTS best_of INTEGER NOT NULL DEFAULT 5"))
-        connection.execute(text("ALTER TABLE matches DROP COLUMN IF EXISTS set_scores_json"))
-
-
-def init_tag_definition_store() -> None:
-    """PostgreSQL にタグ定義テーブルを作成する。"""
-    Base.metadata.create_all(get_engine(), tables=[TagDefinition.__table__])
-
-
 def fetch_tag_definitions() -> list[dict[str, Any]]:
     """タグ定義一覧を取得する。"""
-    init_tag_definition_store()
     with Session(get_engine()) as session:
         tags = (
             session.query(TagDefinition)
@@ -170,7 +149,6 @@ def fetch_tag_definitions() -> list[dict[str, Any]]:
 
 def fetch_tag_definition(tag_id: int) -> dict[str, Any] | None:
     """タグ定義を 1 件取得する。"""
-    init_tag_definition_store()
     with Session(get_engine()) as session:
         tag = session.get(TagDefinition, tag_id)
         if not tag or tag.is_deleted:
@@ -180,7 +158,6 @@ def fetch_tag_definition(tag_id: int) -> dict[str, Any] | None:
 
 def create_tag_definition(data: dict[str, Any]) -> dict[str, Any]:
     """タグ定義を作成する。"""
-    init_tag_definition_store()
     tag_def = TagDefinition(
         tag=str(data["tag"]).strip(),
         player_side=str(data.get("player_side", "me")),
@@ -200,7 +177,6 @@ def create_tag_definition(data: dict[str, Any]) -> dict[str, Any]:
 
 def update_tag_definition(tag_id: int, fields: dict[str, Any]) -> dict[str, Any] | None:
     """タグ定義の指定フィールドを更新する。"""
-    init_tag_definition_store()
     allowed = {"tag", "player_side", "phase", "shot_type"}
     updates = {key: value for key, value in fields.items() if key in allowed}
     if "tag" in updates:
@@ -222,7 +198,6 @@ def update_tag_definition(tag_id: int, fields: dict[str, Any]) -> dict[str, Any]
 
 def delete_tag_definition(tag_id: int) -> bool:
     """タグ定義を論理削除する。"""
-    init_tag_definition_store()
     with Session(get_engine()) as session:
         tag_def = session.get(TagDefinition, tag_id)
         if not tag_def or tag_def.is_deleted:
@@ -235,7 +210,6 @@ def delete_tag_definition(tag_id: int) -> bool:
 
 def fetch_matches() -> list[dict[str, Any]]:
     """保存済みの試合一覧を取得する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         matches = (
             session.query(Match)
@@ -248,7 +222,6 @@ def fetch_matches() -> list[dict[str, Any]]:
 
 def fetch_match(match_ref: int | str) -> dict[str, Any] | None:
     """指定した試合情報を取得する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         return _serialize_match(match) if match else None
@@ -267,7 +240,6 @@ def create_match(
     best_of: int = 5,
 ) -> int:
     """新しい試合を作成し、識別子を返す。"""
-    init_match_store()
     match = Match(
         uuid=match_uuid or str(uuid_lib.uuid4()),
         title=title,
@@ -306,7 +278,6 @@ def update_match(
     best_of: int | None = None,
 ) -> dict[str, Any] | None:
     """試合の基本情報を更新する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -339,7 +310,6 @@ def update_match(
 
 def delete_match(match_ref: int | str) -> bool:
     """指定した試合を論理削除する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -352,7 +322,6 @@ def delete_match(match_ref: int | str) -> bool:
 
 def fetch_points(match_ref: int | str) -> pd.DataFrame:
     """指定した試合のポイント一覧を取得する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -364,7 +333,6 @@ def fetch_points(match_ref: int | str) -> pd.DataFrame:
 
 def fetch_point(match_ref: int | str, point_id: int) -> dict[str, Any] | None:
     """指定したポイントを 1 件取得する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -380,7 +348,6 @@ def insert_point(
     sort_order: float | None = None,
 ) -> dict[str, Any]:
     """指定した試合にポイント記録を追加する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -422,7 +389,6 @@ def insert_point(
 
 def delete_last_point(match_ref: int | str) -> bool:
     """指定した試合の直近ポイントを削除する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -436,7 +402,6 @@ def delete_last_point(match_ref: int | str) -> bool:
 
 def delete_point(match_ref: int | str, point_id: int) -> bool:
     """指定したポイントを論理削除する。"""
-    init_match_store()
     affected_set_no: int | None = None
     deleted = False
     with Session(get_engine()) as session:
@@ -458,7 +423,6 @@ def delete_point(match_ref: int | str, point_id: int) -> bool:
 
 def update_point_fields(match_ref: int | str, point_id: int, fields: dict[str, Any]) -> dict[str, Any] | None:
     """ポイントの指定フィールドを更新する。"""
-    init_match_store()
     if not fields:
         return fetch_point(match_ref, point_id)
     allowed = {
@@ -510,7 +474,6 @@ def update_point_fields(match_ref: int | str, point_id: int, fields: dict[str, A
 
 def bulk_update_sort_orders(match_ref: int | str, orders: list[dict[str, Any]]) -> None:
     """複数ポイントの sort_order を一括更新する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -533,7 +496,6 @@ def move_points(
     expected_points: list[dict[str, Any]],
 ) -> dict[str, Any]:
     """複数ポイントを同一トランザクションで別セットへ移動する。"""
-    init_match_store()
     if insertion not in {"start", "end", "after"}:
         raise ValueError("insertion must be start, end, or after")
     if insertion == "after" and insert_after_point_id is None:
@@ -638,7 +600,6 @@ def move_points(
 
 def fetch_point_move_history(match_ref: int | str, limit: int = 20) -> list[dict[str, Any]]:
     """指定試合のポイント移動履歴を新しい順に返す。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -655,7 +616,6 @@ def fetch_point_move_history(match_ref: int | str, limit: int = 20) -> list[dict
 
 def undo_point_move(match_ref: int | str, operation_uuid: str) -> dict[str, Any]:
     """移動後の状態が保たれている場合に限り、ポイント移動を取り消す。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _require_match_row(session, match_ref)
         history = (
@@ -713,7 +673,6 @@ def undo_point_move(match_ref: int | str, operation_uuid: str) -> dict[str, Any]
 
 def fetch_match_input_state(match_ref: int | str) -> dict[str, Any] | None:
     """試合入力画面の保存状態を取得する。"""
-    init_match_store()
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
         if not match:
@@ -726,7 +685,6 @@ def fetch_match_input_state(match_ref: int | str) -> dict[str, Any] | None:
 
 def save_match_input_state(match_ref: int | str, state: dict[str, Any]) -> None:
     """試合入力画面の状態を保存する。"""
-    init_match_store()
     state_json = json.dumps(state, ensure_ascii=False)
     with Session(get_engine()) as session:
         match = _fetch_match_row(session, match_ref)
