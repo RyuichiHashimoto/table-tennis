@@ -12,11 +12,10 @@
 .toggle.active { border-color: var(--primary); background: var(--bg-selection); }
 .toggle.active span { left: 19px; background: var(--primary); }
 .toggle-label { font-size: var(--font-size-label); }
-.status-chip { padding: 4px 8px; font-size: var(--font-size-label); }
-.status-ok { background: var(--bg-selection); color: var(--primary-deep); }
-.status-error { background: var(--danger-soft); color: var(--danger); }
-/* 背景色がないため、余白を除いて見出しの左端にそろえる */
-.status-idle { padding-left: 0; color: var(--text-sub); }
+.status-chip { font-size: var(--font-size-label); }
+.status-ok { color: var(--primary-deep); }
+.status-error { color: var(--danger); }
+.status-idle { color: var(--text-sub); }
 /* ボタン内の余白の分だけ左へ寄せ、アイコンを見出しの左端にそろえる */
 .row-actions { display: flex; gap: 6px; margin-left: -9px; }
 .icon-action { min-width: 34px; padding-inline: 7px; border: 0; background: transparent; }

@@ -32,10 +32,8 @@
         </dd>
         <dt>最終取得</dt>
         <dd>{{ lastFetched(site) }}</dd>
-        <dt>取得結果</dt>
-        <dd>{{ resultDetail(site) || '—' }}</dd>
-        <dt>メモ</dt>
-        <dd class="memo">{{ site.memo || '—' }}</dd>
+        <dt>取得状態</dt>
+        <dd>{{ status(site) }}<ng-container *ngIf="resultDetail(site) as detail">（{{ detail }}）</ng-container></dd>
       </dl>
 
       <div class="site-actions">
