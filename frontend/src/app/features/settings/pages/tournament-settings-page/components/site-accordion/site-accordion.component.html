@@ -1,0 +1,55 @@
+<ul class="site-list" *ngIf="sites.length > 0">
+  <li *ngFor="let site of sites; trackBy: trackById">
+    <button
+      type="button"
+      class="site-summary"
+      [attr.aria-expanded]="isOpen(site)"
+      [attr.aria-controls]="'site-detail-' + site.id"
+      (click)="toggleOpen(site)"
+    >
+      <span class="site-name">{{ site.name }}</span>
+      <span class="chip status-idle" *ngIf="!site.enabled">無効</span>
+      <span class="chip" [ngClass]="statusClass(site)">{{ status(site) }}</span>
+      <lucide-icon class="chevron" [class.open]="isOpen(site)" [img]="ChevronIcon" [size]="20" aria-hidden="true"></lucide-icon>
+    </button>
+
+    <div class="site-detail" [id]="'site-detail-' + site.id" [hidden]="!isOpen(site)">
+      <dl>
+        <dt>URL</dt>
+        <dd><a [href]="site.url" target="_blank" rel="noopener">{{ site.url }}</a></dd>
+        <dt>有効／無効</dt>
+        <dd class="enabled-row">
+          <button
+            type="button"
+            class="toggle"
+            role="switch"
+            [class.active]="site.enabled"
+            [attr.aria-checked]="site.enabled"
+            [attr.aria-label]="site.name + 'の有効状態を切り替え'"
+            (click)="enabledToggled.emit(site)"
+          ><span></span></button>
+          {{ site.enabled ? '有効' : '無効' }}
+        </dd>
+        <dt>対象地域</dt>
+        <dd>{{ site.region || '—' }}</dd>
+        <dt>最終取得</dt>
+        <dd>{{ lastFetched(site) }}</dd>
+        <dt>取得結果</dt>
+        <dd>{{ resultDetail(site) || '—' }}</dd>
+        <dt>メモ</dt>
+        <dd class="memo">{{ site.memo || '—' }}</dd>
+      </dl>
+
+      <div class="site-actions">
+        <button type="button" class="ui-button" [attr.aria-label]="site.name + 'を編集'" (click)="editRequested.emit(site)">
+          <ui-edit-icon [size]="16"></ui-edit-icon>編集
+        </button>
+        <button type="button" class="ui-button ui-button-danger" [attr.aria-label]="site.name + 'を削除'" (click)="deleteRequested.emit(site)">
+          <ui-delete-icon [size]="16"></ui-delete-icon>削除
+        </button>
+      </div>
+    </div>
+  </li>
+</ul>
+
+<p class="empty-message" *ngIf="empty">{{ emptyMessage }}</p>

@@ -1,0 +1,43 @@
+import { CommonModule } from '@angular/common';
+import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { ChevronDown, LucideAngularModule } from 'lucide-angular';
+import { DeleteIconComponent } from '../../../../../../shared/ui/icon-button/delete-icon/delete-icon.component';
+import { EditIconComponent } from '../../../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
+import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, lastFetchedLabel } from '../../reference-site';
+
+/** スマホ用の参照サイト一覧。行をタップすると詳細を開閉する。 */
+@Component({
+  selector: 'app-site-accordion',
+  standalone: true,
+  imports: [CommonModule, LucideAngularModule, EditIconComponent, DeleteIconComponent],
+  templateUrl: './site-accordion.component.html',
+  styleUrl: './site-accordion.component.css',
+})
+export class SiteAccordionComponent {
+  @Input() sites: ReferenceSite[] = [];
+  @Input() empty = false;
+  @Input() emptyMessage = '';
+  @Output() enabledToggled = new EventEmitter<ReferenceSite>();
+  @Output() editRequested = new EventEmitter<ReferenceSite>();
+  @Output() deleteRequested = new EventEmitter<ReferenceSite>();
+
+  readonly ChevronIcon = ChevronDown;
+  readonly status = fetchStatus;
+  readonly statusClass = fetchStatusClass;
+  readonly resultDetail = fetchResultDetail;
+  readonly lastFetched = lastFetchedLabel;
+
+  private readonly openIds = new Set<number>();
+
+  isOpen(site: ReferenceSite): boolean {
+    return this.openIds.has(site.id);
+  }
+
+  toggleOpen(site: ReferenceSite): void {
+    if (!this.openIds.delete(site.id)) this.openIds.add(site.id);
+  }
+
+  trackById(_index: number, site: ReferenceSite): number {
+    return site.id;
+  }
+}

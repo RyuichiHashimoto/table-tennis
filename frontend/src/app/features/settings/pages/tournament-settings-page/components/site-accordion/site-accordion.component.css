@@ -1,0 +1,151 @@
+.site-list {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.site-list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.site-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.site-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  font-size: var(--font-size-label);
+}
+
+.status-ok {
+  border-color: var(--primary);
+  background: var(--bg-selection);
+  color: var(--primary-deep);
+}
+
+.status-error {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.status-idle {
+  color: var(--text-sub);
+}
+
+.chevron {
+  display: inline-flex;
+  flex: 0 0 auto;
+  color: var(--text-sub);
+  transition: transform 140ms ease;
+}
+
+.chevron.open {
+  transform: rotate(180deg);
+}
+
+.site-detail {
+  padding: 4px 4px 16px;
+}
+
+.site-detail dl {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  gap: 10px 12px;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.site-detail dt {
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+}
+
+.site-detail dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-detail a {
+  color: var(--primary-deep);
+}
+
+.memo {
+  white-space: pre-wrap;
+}
+
+.enabled-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toggle {
+  position: relative;
+  width: 46px;
+  height: 28px;
+  padding: 0;
+  border-radius: 14px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.toggle span {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-sub);
+  transition: left 140ms ease;
+}
+
+.toggle.active {
+  border-color: var(--primary);
+  background: var(--bg-selection);
+}
+
+.toggle.active span {
+  left: 21px;
+  background: var(--primary);
+}
+
+.site-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.site-actions .ui-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+}
+
+.empty-message {
+  margin: 0;
+  color: var(--text-sub);
+  line-height: 1.5;
+}

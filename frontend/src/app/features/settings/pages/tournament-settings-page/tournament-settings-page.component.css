@@ -39,6 +39,7 @@ textarea.ui-input { resize: vertical; font-family: inherit; }
 .enabled-check { padding: 12px; border: 1px solid var(--line); background: var(--bg-surface-soft); font-size: var(--font-size-label); }
 .hint { margin: 0; color: var(--text-sub); font-size: var(--font-size-label); }
 button:disabled { cursor: not-allowed; opacity: .55; }
-@media (max-width: 760px) { .conditions-grid, .form-grid { grid-template-columns: 1fr; } .field.full { grid-column: auto; } .edit-overlay { padding: 10px; } .edit-modal { max-height: calc(100vh - 20px); } }
+.mobile-only { display: none; }
+@media (max-width: 760px) { .mobile-only { display: revert; } .desktop-only { display: none; } .conditions-grid, .form-grid { grid-template-columns: 1fr; } .field.full { grid-column: auto; } .edit-overlay { padding: 10px; } .edit-modal { max-height: calc(100vh - 20px); } }
 .form-error { margin: 8px 0 0; color: var(--danger); font-size: var(--font-size-label); }
 .settings-card > .hint { margin-top: 10px; }

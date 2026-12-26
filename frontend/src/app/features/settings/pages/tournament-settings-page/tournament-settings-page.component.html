@@ -11,7 +11,16 @@
     </div>
 
     <p class="form-error" *ngIf="loadError">{{ loadError }}</p>
-    <ui-standard-table [empty]="!loading && sites.length === 0" emptyMessage="参照サイトがありません。「追加」から登録してください。">
+    <app-site-accordion
+      class="mobile-only"
+      [sites]="sites"
+      [empty]="!loading && sites.length === 0"
+      [emptyMessage]="emptySitesMessage"
+      (enabledToggled)="toggleEnabled($event)"
+      (editRequested)="openEdit($event)"
+      (deleteRequested)="pendingDelete = $event"
+    ></app-site-accordion>
+    <ui-standard-table class="desktop-only" [empty]="!loading && sites.length === 0" [emptyMessage]="emptySitesMessage">
       <table class="ui-table sites-table">
         <thead><tr><th>サイト名</th><th>URL</th><th>有効／無効</th><th>対象地域</th><th>最終取得日時</th><th>取得状態</th><th>操作</th></tr></thead>
         <tbody>
@@ -29,7 +38,7 @@
         </tbody>
       </table>
     </ui-standard-table>
-    <p class="hint">有効な参照サイトは、定期実行の収集ジョブ（週1回）で取得されます。取得状態にカーソルを合わせると、保存件数やエラーの内容を確認できます。</p>
+    <p class="hint">有効な参照サイトは、定期実行の収集ジョブ（週1回）で取得されます。<span class="desktop-only">取得状態にカーソルを合わせると、</span><span class="mobile-only">行をタップすると、</span>保存件数やエラーの内容を確認できます。</p>
   </section>
 
   <section class="settings-card ui-card">
