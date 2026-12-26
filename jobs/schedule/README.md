@@ -121,7 +121,7 @@ sequenceDiagram
             end
         end
 
-        Service->>Service: 日時・状態・信頼度・URLを検証
+        Service->>Service: 種類・日時・状態・信頼度・URLを検証
         Service->>Store: save_schedule_records(records)
         Store->>DB: INSERT ... ON CONFLICT DO UPDATE
         DB-->>Store: 登録件数
@@ -165,6 +165,7 @@ classDiagram
     class ExtractedEvent {
         +str? external_id
         +str title
+        +EventKind kind
         +datetime starts_at
         +date? entry_deadline
         +str venue
@@ -303,6 +304,9 @@ LLM を呼ばずに前回の抽出結果を使います。
 
 `ExtractedEvent.starts_at` はタイムゾーン必須です。タイムゾーンがない日時、
 中止された大会、信頼度が基準未満の大会、収集対象期間外の大会は保存しません。
+`kind` が `other` のもの（講習会・練習会・教室・レッスン・体験会など）も保存しません。HTML・PDF では LLM が判定し、
+迷う場合は大会（`tournament`）として残します。JSON と P4match は LLM を使わないので、すべて大会として扱います。
+収集ジョブは保存済みの日程を削除しないので、この判定を入れる前に保存した講習会などは、DB から手で削除します。
 `entry_deadline`（申込締切日）は、書かれていない場合と、開催開始日より後の日付の場合は null にします。
 
 ## 実行方法
@@ -467,7 +471,7 @@ APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.ya
 |---|---|
 | `found` | 抽出できた大会の数 |
 | `imported` | DB に保存した数 |
-| `skipped` | 中止・期間外・確信度不足などで保存しなかった数 |
+| `skipped` | 大会以外（講習会・練習会など）・中止・期間外・確信度不足などで保存しなかった数 |
 | `llm_skipped` | 本文が前回と同じだったため、LLM を呼ばずに前回の抽出結果を使ったら `true` |
 | `error` | 取得や抽出のエラー。成功なら `null` |
 

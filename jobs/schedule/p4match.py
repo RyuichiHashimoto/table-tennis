@@ -163,6 +163,7 @@ def _to_event(row: _Row) -> ExtractedEvent | None:
     return ExtractedEvent(
         external_id=f"p4match-{row.game_id}",
         title=row.title,
+        kind="tournament",
         starts_at=starts_at,
         entry_deadline=_entry_deadline(row, starts_at.date()),
         venue=venue,

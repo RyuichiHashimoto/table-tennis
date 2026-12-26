@@ -190,6 +190,10 @@ def _normalize_events(
     skipped = 0
 
     for event in events:
+        # 講習会・練習会など、大会以外は日程に載せない
+        if event.kind != "tournament":
+            skipped += 1
+            continue
         if event.status != "scheduled" or event.starts_at < earliest or event.starts_at > latest:
             skipped += 1
             continue
