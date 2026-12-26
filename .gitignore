@@ -12,3 +12,6 @@ tt_analyzer.db
 .vscode/
 *.pyc
 .env.prod
+
+# コンテナ起動時に .env から自動生成される
+frontend/public/env.js
