@@ -18,16 +18,6 @@ interface SiteForm {
   memo: string;
 }
 
-interface DisplayConditions {
-  period: string;
-  showClosed: boolean;
-  showUnknownDeadline: boolean;
-  region: string;
-  tournamentType: string;
-  deduplicate: boolean;
-  sortOrder: string;
-}
-
 @Component({
   selector: 'app-tournament-settings-page',
   standalone: true,
@@ -36,16 +26,13 @@ interface DisplayConditions {
   styleUrl: './tournament-settings-page.component.css',
 })
 export class TournamentSettingsPageComponent implements OnInit {
-  private readonly conditionsKey = 'tt-tournament-display-conditions';
-
-  readonly emptySitesMessage = '参照サイトがありません。「追加」から登録してください。';
+  readonly emptySitesMessage = '収集元サイトがありません。「追加」から登録してください。';
   readonly status = fetchStatus;
   readonly statusClass = fetchStatusClass;
   readonly statusTitle = fetchResultDetail;
   readonly lastFetched = lastFetchedLabel;
 
   sites: ReferenceSite[] = [];
-  conditions: DisplayConditions = this.readConditions();
   loading = false;
   loadError = '';
   editingId?: number;
@@ -127,10 +114,6 @@ export class TournamentSettingsPageComponent implements OnInit {
     this.deleteError = '';
   }
 
-  saveConditions(): void {
-    localStorage.setItem(this.conditionsKey, JSON.stringify(this.conditions));
-  }
-
   private async loadSites(): Promise<void> {
     this.loading = true;
     this.loadError = '';
@@ -157,7 +140,7 @@ export class TournamentSettingsPageComponent implements OnInit {
 
   private detailMessage(detail: unknown): string {
     if (typeof detail === 'string') {
-      return detail.includes('same URL') ? '同じURLの参照サイトがすでに登録されています。' : detail;
+      return detail.includes('same URL') ? '同じURLの収集元サイトがすでに登録されています。' : detail;
     }
     if (Array.isArray(detail)) {
       return detail.some((item) => String(item?.loc?.at(-1)) === 'url')
@@ -173,13 +156,5 @@ export class TournamentSettingsPageComponent implements OnInit {
 
   private emptyForm(): SiteForm {
     return { name: '', url: '', region: '', enabled: true, memo: '' };
-  }
-
-  private readConditions(): DisplayConditions {
-    const defaults: DisplayConditions = {
-      period: '3か月', showClosed: false, showUnknownDeadline: true, region: 'すべて',
-      tournamentType: 'すべて', deduplicate: true, sortOrder: '申込締切が近い順',
-    };
-    try { return { ...defaults, ...JSON.parse(localStorage.getItem(this.conditionsKey) ?? '{}') }; } catch { return defaults; }
   }
 }

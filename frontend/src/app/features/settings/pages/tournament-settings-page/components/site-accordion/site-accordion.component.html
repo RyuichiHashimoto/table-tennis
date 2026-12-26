@@ -17,7 +17,7 @@
       <dl>
         <dt>URL</dt>
         <dd><a [href]="site.url" target="_blank" rel="noopener">{{ site.url }}</a></dd>
-        <dt>有効／無効</dt>
+        <dt>収集</dt>
         <dd class="enabled-row">
           <button
             type="button"
@@ -30,8 +30,6 @@
           ><span></span></button>
           {{ site.enabled ? '有効' : '無効' }}
         </dd>
-        <dt>対象地域</dt>
-        <dd>{{ site.region || '—' }}</dd>
         <dt>最終取得</dt>
         <dd>{{ lastFetched(site) }}</dd>
         <dt>取得結果</dt>
