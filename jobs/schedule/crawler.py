@@ -32,6 +32,7 @@ def _normalize(row: dict[str, Any], source_url: str, index: int) -> ExtractedEve
     return ExtractedEvent(
         external_id=str(_first(row, "id", "external_id", "uuid")) if _first(row, "id", "external_id", "uuid") else None,
         title=str(title),
+        kind="tournament",
         starts_at=starts_at,
         entry_deadline=_parse_date(deadline_value) if deadline_value else None,
         venue=str(_first(row, "venue", "location", "place") or ""),

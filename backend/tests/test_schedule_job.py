@@ -48,6 +48,7 @@ class ScheduleSchemaTest(unittest.TestCase):
             ExtractedEvent(
                 external_id=None,
                 title="テスト大会",
+                kind="tournament",
                 starts_at=datetime(2027, 1, 2, 10, 0),
                 entry_deadline=None,
                 venue="テスト体育館",
@@ -193,6 +194,7 @@ class ExtractorTest(unittest.TestCase):
         output = {"events": [{
             "external_id": None,
             "title": "テスト大会",
+            "kind": "tournament",
             "starts_at": "2027-01-02T10:00:00+09:00",
             "entry_deadline": "2026-12-20",
             "venue": "テスト体育館",
@@ -352,6 +354,7 @@ class ScheduleServiceTest(unittest.TestCase):
         valid = ExtractedEvent(
             external_id=None,
             title="テスト大会",
+            kind="tournament",
             starts_at=datetime(2027, 1, 2, 1, 0, tzinfo=timezone.utc),
             entry_deadline=None,
             venue="テスト体育館",
@@ -371,6 +374,13 @@ class ScheduleServiceTest(unittest.TestCase):
         self.assertEqual(1, len(records))
         self.assertEqual(2, skipped)
 
+    def test_normalization_skips_lessons_and_practice_sessions(self) -> None:
+        records, skipped = _normalize_events(
+            document(),
+            [sample_event(), sample_event(title="バックハンド練習会", kind="other")],
+        )
+        self.assertEqual(["テスト大会"], [record.title for record in records])
+        self.assertEqual(1, skipped)
 
     def test_deadline_after_start_date_is_treated_as_unknown(self) -> None:
         # 日本時間では 1/3 0:00 開始
@@ -388,6 +398,7 @@ def sample_event(**update: object) -> ExtractedEvent:
     event = ExtractedEvent(
         external_id=None,
         title="テスト大会",
+        kind="tournament",
         # 保存の対象期間（過去 1 日〜 550 日先）に入る日付にする
         starts_at=datetime.now(timezone.utc) + timedelta(days=30),
         entry_deadline=None,
