@@ -171,6 +171,17 @@ def fetch_scheduled_matches(today: date | None = None) -> list[dict[str, Any]]:
         return [_serialize(row) for row in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
 
 
+def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
+    """収集元の登録済みの大会について、同じ大会かどうかの判定に使う項目を返す。"""
+    with Session(get_engine()) as session:
+        statement = (
+            select(ScheduledMatch.external_id, ScheduledMatch.title, ScheduledMatch.starts_at)
+            .where(ScheduledMatch.provider_url == provider_url)
+            .order_by(ScheduledMatch.id.asc())
+        )
+        return [dict(row) for row in session.execute(statement).mappings()]
+
+
 def upsert_scheduled_matches(provider_url: str, events: list[dict[str, Any]]) -> int:
     with Session(get_engine()) as session:
         for event in events:

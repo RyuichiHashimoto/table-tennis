@@ -33,7 +33,7 @@ flowchart LR
   | カラム | 意味 | 取得元 JSON のキー（左から優先） |
   |---|---|---|
   | `provider_url` | どの取得元から来たか。参照サイトの URL | （参照サイト） |
-  | `external_id` | 取得元でのイベント ID | `id` / `external_id` / `uuid`。無ければ `"{starts_at}:{title}"` を合成 |
+  | `external_id` | 取得元でのイベント ID | `id` / `external_id` / `uuid`。無ければ詳細 URL・大会名・開催日・会場から作ったハッシュ |
   | `title` | 大会名・試合名（必須） | `title` / `name` / `event_name` / `tournament` |
   | `starts_at` | 開始日時（必須） | `starts_at` / `start_at` / `startTime` / `date` / `scheduled_at` |
   | `entry_deadline` | 申込締切日。部門ごとに違う場合は最も遅い日。不明なら NULL | `entry_deadline` / `application_deadline` / `deadline` |
@@ -46,7 +46,7 @@ flowchart LR
 
 - **一意キーは `(provider_url, external_id)`。** 同じ組み合わせが再取得されたら、`title` / `starts_at` / `entry_deadline` / `venue` / `competition` / `source_url` / `fetched_at` を上書きする（PostgreSQL の `ON CONFLICT DO UPDATE`）。
 - **取得元から消えたイベントは削除されない。** refresh は upsert のみなので、中止・削除された予定は DB に残り続ける。
-- **`external_id` を合成した場合の注意:** 取得元が ID を持たないと `starts_at` と `title` から ID を作るため、日時や名前が変わると別イベントとして新しい行が増える（古い行は残る）。
+- **`external_id` を合成した場合の注意:** 取得元が ID を持たないと詳細 URL・大会名・開催日・会場から ID を作る。HTML・PDF の取得元では、書き方が少し変わっても同じ行を更新するよう、保存の前に登録済みの大会と照合して ID を引き継ぐ（[二重登録の防止](../../../jobs/schedule/README.md#二重登録の防止登録済みの大会との照合)）。開催日が変わった場合は、別イベントとして新しい行が増える（古い行は残る）。
 - **日時はすべてタイムゾーン付き（TIMESTAMPTZ）。** 取得元の値にタイムゾーンが無い場合は UTC として扱う。
 - **テーブルの作成・変更は Alembic の版で行う**（[db-migration.md](../../operations/db-migration.md)）。backend の起動時に最新の版まで適用される。
 

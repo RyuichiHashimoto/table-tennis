@@ -14,12 +14,13 @@ from table_tennis_backend.common.postgresqldb import get_engine
 from table_tennis_backend.schedule.store import (
     fetch_enabled_source_urls,
     fetch_source_page,
+    fetch_stored_schedules,
     record_schedule_source_result,
     save_source_page,
     upsert_scheduled_matches,
 )
 
-from jobs.schedule.schemas import ScheduleRecord, SourceImportResult, SourcePageCache
+from jobs.schedule.schemas import ScheduleRecord, SourceImportResult, SourcePageCache, StoredSchedule
 
 
 LOCK_NAME = "table-tennis:schedule-import"
@@ -42,6 +43,11 @@ def schedule_job_lock() -> Iterator[bool]:
         finally:
             if acquired:
                 connection.execute(text("SELECT pg_advisory_unlock(:lock_id)"), {"lock_id": lock_id})
+
+
+def load_stored_schedules(provider_url: str) -> list[StoredSchedule]:
+    """収集元の登録済みの大会を読む。"""
+    return [StoredSchedule.model_validate(row) for row in fetch_stored_schedules(provider_url)]
 
 
 def save_schedule_records(provider_url: str, records: list[ScheduleRecord]) -> int:

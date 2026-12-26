@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
 from jobs.schedule.extractor import extract_schedule, extractor_version
+from jobs.schedule.matching import reuse_stored_ids
 from jobs.schedule.p4match import parse_p4match_list
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
@@ -28,6 +29,7 @@ from jobs.schedule.sources import fetch_source
 from jobs.schedule.store import (
     load_enabled_source_urls,
     load_source_page_cache,
+    load_stored_schedules,
     record_source_result,
     save_schedule_records,
     save_source_page_cache,
@@ -122,6 +124,9 @@ def _import_source(
         else:
             events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)
+        # LLM は読むたびに書き方が変わるので、登録済みの同じ大会があれば上書きする
+        if cache is not None and records:
+            records = reuse_stored_ids(records, load_stored_schedules(source_url))
         imported = save_schedule_records(source_url, records) if records else 0
         # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
         if cache is not None:

@@ -16,12 +16,10 @@
   cursor: pointer;
 }
 
-/* スマホではタップ後もホバー状態が残るため、共通ボタンの枠と影を出さない（キーボード操作の枠は残す） */
-@media (max-width: 760px), (hover: none) {
-  .menu-toggle:hover:not(:disabled, :focus-visible) {
-    border-color: transparent;
-    box-shadow: none;
-  }
+/* 共通ボタンのホバー時の枠と影は出さない（キーボード操作の枠は残す） */
+.menu-toggle:hover:not(:disabled, :focus-visible) {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .menu-overlay {
