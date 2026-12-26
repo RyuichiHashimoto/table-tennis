@@ -19,6 +19,7 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `crawler.py` | JSONソースをLLMを使わず大会情報へ変換する | `SourceDocument` → `ExtractedEvent` |
 | `p4match.py` | P4match の大会一覧をLLMを使わず大会情報へ変換し、指定した都道府県だけ残す | `SourceDocument` → `ExtractedEvent` |
 | `extractor.py` | HTML・PDF本文をLLMへ渡し、大会情報を構造化する | `SourceDocument` → `ExtractedEvent` |
+| `matching.py` | LLMで読んだ大会を登録済みの大会と照合し、同じ大会なら `external_id` を引き継ぐ | `ScheduleRecord` → `ScheduleRecord` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
 | `store.py` | PostgreSQLの重複実行ロック、参照サイトの読み出しと結果の記録、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
 | `__init__.py` | 外部へ公開するジョブ関数を定義する | `run_schedule_import` |
@@ -122,6 +123,9 @@ sequenceDiagram
         end
 
         Service->>Service: 種類・日時・状態・信頼度・URLを検証
+        Service->>Store: load_stored_schedules(source_url)（HTML・PDFのみ）
+        Store-->>Service: 登録済みの大会
+        Service->>Service: 同じ大会なら external_id を引き継ぐ
         Service->>Store: save_schedule_records(records)
         Store->>DB: INSERT ... ON CONFLICT DO UPDATE
         DB-->>Store: 登録件数
@@ -308,6 +312,23 @@ LLM を呼ばずに前回の抽出結果を使います。
 迷う場合は大会（`tournament`）として残します。JSON と P4match は LLM を使わないので、すべて大会として扱います。
 収集ジョブは保存済みの日程を削除しないので、この判定を入れる前に保存した講習会などは、DB から手で削除します。
 `entry_deadline`（申込締切日）は、書かれていない場合と、開催開始日より後の日付の場合は null にします。
+
+## 二重登録の防止（登録済みの大会との照合）
+
+HTML・PDF の収集元には大会の ID が無いことが多く、LLM が読み直すと大会名や会場の書き方が少し変わります。
+同じ大会を二重に登録しないよう、保存の前に**同じ収集元・同じ開催日（日本時間）**の登録済みの大会と照合し、
+同じ大会なら新しい行を作らずに上書きします（`matching.py`）。
+
+1. `external_id` が同じ
+2. 大会名が同じ（全角・半角、大文字・小文字、空白の違いは無視する）
+3. かっこ内を除いた大会名が同じ（例:「みのりちゃんリーグ」と「みのりちゃんリーグ（男女リーグ）」）
+
+- 会場は書き方が変わりやすいので比べません。
+- 相手を 1 件に絞れない場合と、両方のかっこ内が違う場合（「（一般）」と「（高校）」など）は、別の大会として登録します。
+  「（レディース）」と「（レディース大会）」のように一方が他方を含み、数字も同じなら、書き方の違いとみなします。
+- 開催日が変わった大会と、別の収集元に載った同じ大会は、まとめません。
+- すでに二重に登録されている行は、自動では消えません。
+- JSON と P4match は収集元の ID を使うので、照合しません。
 
 ## 実行方法
 

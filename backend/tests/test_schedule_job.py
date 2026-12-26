@@ -9,14 +9,17 @@ from pydantic import ValidationError
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
 from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
+from jobs.schedule.matching import reuse_stored_ids
 from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
 from jobs.schedule.robots import RobotsChecker, RobotsDisallowedError, robots_url_for
 from jobs.schedule.schemas import (
     DiscoveredSource,
     ExtractedEvent,
+    ScheduleRecord,
     SourceDocument,
     SourceImportResult,
     SourcePageCache,
+    StoredSchedule,
 )
 from jobs.schedule.service import (
     _import_source,
@@ -433,6 +436,63 @@ class LoadSourcePageCacheTest(unittest.TestCase):
             self.assertIsNone(load_source_page_cache("https://example.com/events"))
 
 
+def schedule_record(title: str, external_id: str = "new", day: int = 17) -> ScheduleRecord:
+    return ScheduleRecord(
+        external_id=external_id, title=title, starts_at=datetime(2027, 1, day, tzinfo=timezone.utc),
+        entry_deadline=None, venue="", competition="", source_url="https://example.com/events",
+    )
+
+
+def stored_schedule(title: str, external_id: str = "old", day: int = 17) -> StoredSchedule:
+    return StoredSchedule(external_id=external_id, title=title, starts_at=datetime(2027, 1, day, tzinfo=timezone.utc))
+
+
+class ReuseStoredIdsTest(unittest.TestCase):
+    """登録済みの同じ大会を見分けるテスト。"""
+
+    def ids(self, records: list[ScheduleRecord], stored: list[StoredSchedule]) -> list[str]:
+        return [record.external_id for record in reuse_stored_ids(records, stored)]
+
+    def test_reuses_id_when_only_wording_differs(self) -> None:
+        # 実際に二重に登録された大会名の組（上 2 つは会場の書き方だけが違っていた）
+        pairs = (
+            ("第27回　I2Uなんばカップ", "第27回　I2Uなんばカップ"),
+            ("andro杯　緑橋i2Uレーティング", "andro杯　緑橋i2Uレーティング"),
+            ("第5回 チームリーグ", "第5回 チームリーグ（レディース大会）"),
+            ("ＶＩＣＴＡＳ杯", "ＶＩＣＴＡＳ杯（ＷSＳ）"),
+            ("みのりちゃんリーグ", "みのりちゃんリーグ（男女リーグ）"),
+            ("第5回 チームリーグ（レディース大会）", "第5回 チームリーグ（レディース）"),
+            ("第27回 I2Uなんばカップ", "第２７回　Ｉ２Ｕなんばカップ"),
+        )
+        for before, after in pairs:
+            with self.subTest(after=after):
+                self.assertEqual(["old"], self.ids([schedule_record(after)], [stored_schedule(before)]))
+                self.assertEqual(["old"], self.ids([schedule_record(before)], [stored_schedule(after)]))
+
+    def test_keeps_different_events_apart(self) -> None:
+        cases = (
+            ([schedule_record("優勝大会（高校）")], [stored_schedule("優勝大会（一般）")]),
+            ([schedule_record("リーグ（1部）")], [stored_schedule("リーグ（11部）")]),
+            ([schedule_record("第2回 リーグ")], [stored_schedule("第1回 リーグ")]),
+            ([schedule_record("リーグ", day=18)], [stored_schedule("リーグ", day=17)]),
+            ([schedule_record("優勝大会")], [stored_schedule("優勝大会（一般）", "a"), stored_schedule("優勝大会（高校）", "b")]),
+        )
+        for records, stored in cases:
+            with self.subTest(title=records[0].title, stored=stored[0].title):
+                self.assertEqual(["new"], self.ids(records, stored))
+
+    def test_does_not_merge_two_new_events_into_one(self) -> None:
+        records = [schedule_record("優勝大会（一般）", "new-1"), schedule_record("優勝大会（高校）", "new-2")]
+        self.assertEqual(["new-1", "new-2"], self.ids(records, [stored_schedule("優勝大会")]))
+        self.assertEqual(["old", "new-2"], self.ids(records, [stored_schedule("優勝大会（一般）")]))
+
+    def test_same_external_id_takes_priority(self) -> None:
+        records = [schedule_record("名前を変えた大会", "old"), schedule_record("リーグ", "new")]
+        self.assertEqual(["old", "new"], self.ids(records, [stored_schedule("リーグ", "old")]))
+
+
+# DB を読まないよう、登録済みの大会は無いことにする
+@patch("jobs.schedule.service.load_stored_schedules", new=lambda _url: [])
 @patch("jobs.schedule.service.save_source_page_cache")
 @patch("jobs.schedule.service.save_schedule_records", return_value=1)
 @patch("jobs.schedule.service.extract_schedule")
@@ -482,6 +542,23 @@ class SourcePageCacheTest(unittest.TestCase):
         saved = save_cache.call_args.args[0]
         self.assertEqual(hash_document_text("新しい大会情報"), saved.content_hash)
         self.assertEqual("新しい大会", saved.extracted_events[0].title)
+
+    def test_overwrites_stored_event_with_different_wording(
+        self, fetch, load_cache, extract, save_records, save_cache
+    ) -> None:
+        source = document()
+        fetch.return_value = source
+        load_cache.return_value = None
+        event = sample_event(title="テスト大会（一般）")
+        extract.return_value = [event]
+        stored = StoredSchedule(external_id="old", title="テスト大会", starts_at=event.starts_at)
+
+        with patch("jobs.schedule.service.load_stored_schedules", return_value=[stored]) as load_stored:
+            result = _import_source(source.source_url, robots=AllowAllRobots())
+
+        self.assertIsNone(result.error)
+        load_stored.assert_called_once_with(source.source_url)
+        self.assertEqual("old", save_records.call_args.args[1][0].external_id)
 
     def test_calls_llm_when_extractor_version_changed(
         self, fetch, load_cache, extract, save_records, save_cache

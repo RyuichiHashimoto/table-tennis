@@ -115,6 +115,16 @@ class ScheduleRecord(BaseModel):
         return self.model_dump()
 
 
+class StoredSchedule(BaseModel):
+    """登録済みの大会のうち、同じ大会かどうかの判定に使う項目。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    external_id: str
+    title: str
+    starts_at: datetime
+
+
 class SourceImportResult(BaseModel):
     """収集元1件の実行結果。"""
 
