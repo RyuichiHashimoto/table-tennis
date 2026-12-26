@@ -5,7 +5,7 @@ import { DeleteIconComponent } from '../../../../../../shared/ui/icon-button/del
 import { EditIconComponent } from '../../../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
 import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, lastFetchedLabel } from '../../reference-site';
 
-/** スマホ用の参照サイト一覧。行をタップすると詳細を開閉する。 */
+/** スマホ用の収集元サイト一覧。行をタップすると詳細を開閉する。 */
 @Component({
   selector: 'app-site-accordion',
   standalone: true,

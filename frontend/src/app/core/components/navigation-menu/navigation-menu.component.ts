@@ -20,7 +20,7 @@ export class NavigationMenuComponent {
   readonly CloseIcon = X;
   readonly items: NavigationMenuItem[] = [
     { path: '/settings/tags', label: 'タグ設定' },
-    { path: '/settings/tournaments', label: '大会情報設定' },
+    { path: '/settings/tournaments', label: '大会日程設定' },
     { path: '/settings/display', label: '表示設定' },
     { path: '/developer', label: 'デバッグ' },
   ];

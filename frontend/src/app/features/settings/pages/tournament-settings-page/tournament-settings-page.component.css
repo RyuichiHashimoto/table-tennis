@@ -1,9 +1,8 @@
 .tournament-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 /* 表の幅でカードが広がらないようにし、表だけを横スクロールさせる */
 .settings-card { grid-template-columns: minmax(0, 1fr); min-width: 0; }
-.section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .section-head h4, .edit-modal h4 { margin: 0; font-size: calc(var(--font-size-body-lg) + 2px); font-weight: 600; }
-.section-head p, .edit-modal header p { margin: 5px 0 0; color: var(--text-sub); font-size: var(--font-size-label); line-height: 1.5; }
 .add-button { flex: 0 0 auto; }
 .sites-table th, .sites-table td { white-space: nowrap; }
 .sites-table a { display: block; max-width: 220px; overflow: hidden; color: var(--primary); text-overflow: ellipsis; }
@@ -16,18 +15,18 @@
 .status-chip { padding: 4px 8px; font-size: var(--font-size-label); }
 .status-ok { background: var(--bg-selection); color: var(--primary-deep); }
 .status-error { background: var(--danger-soft); color: var(--danger); }
-.status-idle { color: var(--text-sub); }
-.row-actions { display: flex; gap: 6px; }
+/* 背景色がないため、余白を除いて見出しの左端にそろえる */
+.status-idle { padding-left: 0; color: var(--text-sub); }
+/* ボタン内の余白の分だけ左へ寄せ、アイコンを見出しの左端にそろえる */
+.row-actions { display: flex; gap: 6px; margin-left: -9px; }
 .icon-action { min-width: 34px; padding-inline: 7px; border: 0; background: transparent; }
-.conditions-grid, .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field { display: grid; gap: 6px; }
 .field > span { color: var(--text-sub); font-size: var(--font-size-label); font-weight: 600; }
 .field b { color: var(--danger); font-size: 10px; }
 .field.full { grid-column: 1 / -1; }
 textarea.ui-input { resize: vertical; font-family: inherit; }
-.check-list { display: flex; flex-wrap: wrap; gap: 12px 24px; padding: 4px 0; color: var(--text-main); font-size: var(--font-size-label); }
-.check-list label, .enabled-check { cursor: pointer; }
-.save-row { display: flex; justify-content: flex-end; }
+.enabled-check { cursor: pointer; }
 .edit-overlay { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 24px; background: var(--bg-overlay); }
 .edit-modal { width: min(760px, 100%); max-height: calc(100vh - 48px); padding: 0; gap: 0; box-shadow: 0 24px 56px rgba(0,0,0,.22); }
 .edit-modal > header, .edit-modal > footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 20px; }
@@ -40,6 +39,5 @@ textarea.ui-input { resize: vertical; font-family: inherit; }
 .hint { margin: 0; color: var(--text-sub); font-size: var(--font-size-label); }
 button:disabled { cursor: not-allowed; opacity: .55; }
 .mobile-only { display: none; }
-@media (max-width: 760px) { .mobile-only { display: revert; } .desktop-only { display: none; } .conditions-grid, .form-grid { grid-template-columns: 1fr; } .field.full { grid-column: auto; } .edit-overlay { padding: 10px; } .edit-modal { max-height: calc(100vh - 20px); } }
+@media (max-width: 760px) { .mobile-only { display: revert; } .desktop-only { display: none; } .form-grid { grid-template-columns: 1fr; } .field.full { grid-column: auto; } .edit-overlay { padding: 10px; } .edit-modal { max-height: calc(100vh - 20px); } }
 .form-error { margin: 8px 0 0; color: var(--danger); font-size: var(--font-size-label); }
-.settings-card > .hint { margin-top: 10px; }

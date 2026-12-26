@@ -10,22 +10,10 @@
   box-sizing: border-box;
 }
 
-.settings-layout header {
-  display: grid;
-  gap: 10px;
-}
-
 .settings-layout h3 {
   margin: 0;
   font-size: var(--font-size-title);
   font-weight: 500;
-}
-
-.settings-layout p {
-  margin: 0;
-  color: var(--sub);
-  font-size: var(--font-size-body-lg);
-  line-height: 1.6;
 }
 
 @media (max-width: 900px) {
@@ -34,15 +22,7 @@
     padding: 16px 4px calc(24px + env(safe-area-inset-bottom, 0px));
   }
 
-  .settings-layout header {
-    gap: 4px;
-  }
-
   .settings-layout h3 {
     font-size: var(--font-size-section);
-  }
-
-  .settings-layout p {
-    font-size: var(--font-size-body);
   }
 }

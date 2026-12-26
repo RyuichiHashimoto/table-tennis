@@ -1,6 +1,6 @@
 export type FetchStatus = '正常' | '取得失敗' | '未取得';
 
-/** backend の参照サイト（GET /schedule/sources の1件）。 */
+/** backend の収集元サイト（GET /schedule/sources の1件）。 */
 export interface ReferenceSite {
   id: number;
   name: string;
