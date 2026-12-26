@@ -1,5 +1,6 @@
-.tournament-settings { display: grid; gap: 18px; }
-.settings-card { min-width: 0; }
+.tournament-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+/* 表の幅でカードが広がらないようにし、表だけを横スクロールさせる */
+.settings-card { grid-template-columns: minmax(0, 1fr); min-width: 0; }
 .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .section-head h4, .edit-modal h4 { margin: 0; font-size: calc(var(--font-size-body-lg) + 2px); font-weight: 600; }
 .section-head p, .edit-modal header p { margin: 5px 0 0; color: var(--text-sub); font-size: var(--font-size-label); line-height: 1.5; }

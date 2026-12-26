@@ -1,6 +1,9 @@
 <div class="app-shell">
   <header class="top-pane">
-    <a class="brand" routerLink="/" aria-label="トップページへ">YTC</a>
+    <div class="header-start">
+      <app-navigation-menu></app-navigation-menu>
+      <a class="brand" routerLink="/" aria-label="トップページへ">YTC</a>
+    </div>
     <nav class="header-tabs">
       <a routerLink="/schedule" routerLinkActive="active" aria-label="日程" title="日程">
         <span class="tab-icon tab-icon-calendar" aria-hidden="true"></span>
@@ -10,12 +13,6 @@
       </a>
       <a routerLink="/dashboard" routerLinkActive="active" aria-label="ダッシュボード" title="ダッシュボード">
         <lucide-icon class="tab-icon" [img]="DashboardIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
-      </a>
-      <a routerLink="/settings" routerLinkActive="active" aria-label="設定" title="設定">
-        <span class="tab-icon tab-icon-settings" aria-hidden="true"></span>
-      </a>
-      <a routerLink="/developer" routerLinkActive="active" aria-label="開発者" title="開発者">
-        <span class="tab-icon tab-icon-developer" aria-hidden="true"></span>
       </a>
     </nav>
   </header>

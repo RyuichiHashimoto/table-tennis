@@ -1,4 +1,6 @@
+/* 表の幅でカードが広がらないようにし、表だけを横スクロールさせる */
 .settings-card {
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-height: 132px;
 }

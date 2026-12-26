@@ -20,6 +20,12 @@
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.10);
 }
 
+.header-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .brand {
   color: var(--primary-deep);
   letter-spacing: 0.08em;
@@ -74,16 +80,6 @@ lucide-icon.tab-icon {
 .tab-icon-calendar {
   mask-image: url('/assets/icons/calendar-days.svg');
   -webkit-mask-image: url('/assets/icons/calendar-days.svg');
-}
-
-.tab-icon-settings {
-  mask-image: url('/assets/icons/settings.svg');
-  -webkit-mask-image: url('/assets/icons/settings.svg');
-}
-
-.tab-icon-developer {
-  mask-image: url('/assets/icons/code-xml.svg');
-  -webkit-mask-image: url('/assets/icons/code-xml.svg');
 }
 
 .header-tabs a.active {
@@ -209,7 +205,7 @@ button.warn {
     grid-template-areas: "brand title";
   }
 
-  .brand {
+  .header-start {
     grid-area: brand;
     justify-self: start;
   }
