@@ -7,22 +7,8 @@ import { DeleteIconComponent } from '../../../../shared/ui/icon-button/delete-ic
 import { EditIconComponent } from '../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
 import { ConfirmModalComponent } from '../../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { StandardTableComponent } from '../../../../shared/ui/table/standard-table/standard-table.component';
-
-type FetchStatus = '正常' | '取得失敗' | '未取得';
-
-/** backend の参照サイト（GET /schedule/sources の1件）。 */
-interface ReferenceSite {
-  id: number;
-  name: string;
-  url: string;
-  region: string;
-  enabled: boolean;
-  memo: string;
-  last_fetched_at: string | null;
-  last_status: 'ok' | 'error' | null;
-  last_error: string | null;
-  last_imported: number | null;
-}
+import { SiteAccordionComponent } from './components/site-accordion/site-accordion.component';
+import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, lastFetchedLabel } from './reference-site';
 
 interface SiteForm {
   name: string;
@@ -45,12 +31,18 @@ interface DisplayConditions {
 @Component({
   selector: 'app-tournament-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, AddIconComponent, EditIconComponent, DeleteIconComponent, ConfirmModalComponent, StandardTableComponent],
+  imports: [CommonModule, FormsModule, AddIconComponent, EditIconComponent, DeleteIconComponent, ConfirmModalComponent, StandardTableComponent, SiteAccordionComponent],
   templateUrl: './tournament-settings-page.component.html',
   styleUrl: './tournament-settings-page.component.css',
 })
 export class TournamentSettingsPageComponent implements OnInit {
   private readonly conditionsKey = 'tt-tournament-display-conditions';
+
+  readonly emptySitesMessage = '参照サイトがありません。「追加」から登録してください。';
+  readonly status = fetchStatus;
+  readonly statusClass = fetchStatusClass;
+  readonly statusTitle = fetchResultDetail;
+  readonly lastFetched = lastFetchedLabel;
 
   sites: ReferenceSite[] = [];
   conditions: DisplayConditions = this.readConditions();
@@ -137,26 +129,6 @@ export class TournamentSettingsPageComponent implements OnInit {
 
   saveConditions(): void {
     localStorage.setItem(this.conditionsKey, JSON.stringify(this.conditions));
-  }
-
-  status(site: ReferenceSite): FetchStatus {
-    return site.last_status === 'ok' ? '正常' : site.last_status === 'error' ? '取得失敗' : '未取得';
-  }
-
-  statusClass(site: ReferenceSite): string {
-    const status = this.status(site);
-    return status === '正常' ? 'status-ok' : status === '取得失敗' ? 'status-error' : 'status-idle';
-  }
-
-  statusTitle(site: ReferenceSite): string {
-    if (site.last_status === 'error') return site.last_error ?? '';
-    if (site.last_status === 'ok') return `${site.last_imported ?? 0}件を保存`;
-    return '';
-  }
-
-  lastFetched(site: ReferenceSite): string {
-    if (!site.last_fetched_at) return '—';
-    return new Intl.DateTimeFormat('ja-JP', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(site.last_fetched_at));
   }
 
   private async loadSites(): Promise<void> {
