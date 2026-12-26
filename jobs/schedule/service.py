@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import hashlib
 import os
 import sys
 from typing import cast
 from urllib.parse import urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
@@ -202,11 +203,20 @@ def _normalize_events(
             external_id=external_id,
             title=event.title.strip(),
             starts_at=event.starts_at,
+            entry_deadline=_plausible_deadline(event),
             venue=event.venue.strip(),
             competition=event.competition.strip(),
             source_url=detail_url,
         )
     return list(records_by_id.values()), skipped
+
+
+def _plausible_deadline(event: ExtractedEvent) -> date | None:
+    """開催開始日より後の締切日は読み違いとみなし、不明として扱う。"""
+    if event.entry_deadline is None:
+        return None
+    start_date = event.starts_at.astimezone(ZoneInfo("Asia/Tokyo")).date()
+    return event.entry_deadline if event.entry_deadline <= start_date else None
 
 
 def _trusted_detail_url(document: SourceDocument, detail_url: str | None) -> str:

@@ -1,7 +1,7 @@
 import json
 import unittest
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import ANY, patch
 
 from pydantic import ValidationError
@@ -28,6 +28,8 @@ from jobs.schedule.service import (
     run_schedule_import,
 )
 from jobs.schedule.sources import SourceFetchError, _validate_source_url
+from jobs.schedule.store import load_source_page_cache
+from table_tennis_backend.schedule.store import is_schedule_visible
 
 
 def document(kind: str = "html", text: str = "大会情報") -> SourceDocument:
@@ -47,6 +49,7 @@ class ScheduleSchemaTest(unittest.TestCase):
                 external_id=None,
                 title="テスト大会",
                 starts_at=datetime(2027, 1, 2, 10, 0),
+                entry_deadline=None,
                 venue="テスト体育館",
                 competition="シングルス",
                 detail_url=None,
@@ -54,6 +57,22 @@ class ScheduleSchemaTest(unittest.TestCase):
                 evidence="1月2日開催",
                 confidence=0.9,
             )
+
+
+class ScheduleVisibilityTest(unittest.TestCase):
+    """日程に表示する期間のテスト。"""
+
+    # 日本時間では 2027-01-10 0:30 開始（UTC ではまだ 1/9）
+    starts_at = datetime(2027, 1, 9, 15, 30, tzinfo=timezone.utc)
+
+    def test_visible_until_entry_deadline(self) -> None:
+        deadline = date(2027, 1, 5)
+        self.assertTrue(is_schedule_visible(self.starts_at, deadline, date(2027, 1, 5)))
+        self.assertFalse(is_schedule_visible(self.starts_at, deadline, date(2027, 1, 6)))
+
+    def test_visible_until_start_date_in_japan_when_deadline_is_unknown(self) -> None:
+        self.assertTrue(is_schedule_visible(self.starts_at, None, date(2027, 1, 10)))
+        self.assertFalse(is_schedule_visible(self.starts_at, None, date(2027, 1, 11)))
 
 
 class JsonCrawlerTest(unittest.TestCase):
@@ -67,6 +86,15 @@ class JsonCrawlerTest(unittest.TestCase):
         events = parse_json_schedule(source)
         self.assertEqual("event-1", events[0].external_id)
         self.assertEqual("テスト大会", events[0].title)
+        self.assertIsNone(events[0].entry_deadline)
+
+    def test_reads_entry_deadline_in_japan_time(self) -> None:
+        rows = [
+            {"title": "A", "starts_at": "2027-01-20", "deadline": "2027-01-10"},
+            {"title": "B", "starts_at": "2027-01-20", "entry_deadline": "2027-01-09T15:00:00Z"},
+        ]
+        events = parse_json_schedule(document("json", json.dumps(rows)))
+        self.assertEqual([date(2027, 1, 10)] * 2, [event.entry_deadline for event in events])
 
 
 P4MATCH_ROW = """
@@ -124,6 +152,24 @@ class P4matchListTest(unittest.TestCase):
         self.assertEqual(0, skipped)
         self.assertEqual("https://p4match.com/game/game_detail.php?id=5", records[0].source_url)
 
+    def test_reads_deadline_from_any_table(self) -> None:
+        plain = P4MATCH_ROW.format(id=1, city=27, pref="大阪府", name="大阪P4")
+        cases = {
+            "04/02<br>(金)": date(2027, 4, 2),
+            "04/04<br>(日)": date(2027, 4, 4),
+            # 開催日（4/4）より後の月日は前の年とみなす
+            "12/28<br>(月)": date(2026, 12, 28),
+            "-": None,
+            "02/30": None,
+        }
+        for shown, expected in cases.items():
+            cell = f'<td data-column-value="{shown}" class="str-red">{shown}</td></tr>'
+            with_deadline = plain.replace("</tr>", cell)
+            for rows in ((with_deadline,), (plain, with_deadline), (with_deadline, plain)):
+                with self.subTest(shown=shown, rows=len(rows)):
+                    events = parse_p4match_list(p4match_document(*rows), frozenset({27}))
+                    self.assertEqual([expected], [event.entry_deadline for event in events])
+
     def test_rejects_page_without_rows(self) -> None:
         with self.assertRaises(ValueError):
             parse_p4match_list(p4match_document(), frozenset({27}))
@@ -148,6 +194,7 @@ class ExtractorTest(unittest.TestCase):
             "external_id": None,
             "title": "テスト大会",
             "starts_at": "2027-01-02T10:00:00+09:00",
+            "entry_deadline": "2026-12-20",
             "venue": "テスト体育館",
             "competition": "シングルス",
             "detail_url": None,
@@ -159,7 +206,9 @@ class ExtractorTest(unittest.TestCase):
             "type": "message",
             "content": [{"type": "output_text", "text": json.dumps(output)}],
         }]}
-        self.assertEqual("テスト大会", _parse_response(response).events[0].title)
+        event = _parse_response(response).events[0]
+        self.assertEqual("テスト大会", event.title)
+        self.assertEqual(date(2026, 12, 20), event.entry_deadline)
 
     def test_chunks_large_documents_with_overlap(self) -> None:
         chunks = _split_text("a" * 5000, 2000)
@@ -304,6 +353,7 @@ class ScheduleServiceTest(unittest.TestCase):
             external_id=None,
             title="テスト大会",
             starts_at=datetime(2027, 1, 2, 1, 0, tzinfo=timezone.utc),
+            entry_deadline=None,
             venue="テスト体育館",
             competition="シングルス",
             detail_url=None,
@@ -322,6 +372,17 @@ class ScheduleServiceTest(unittest.TestCase):
         self.assertEqual(2, skipped)
 
 
+    def test_deadline_after_start_date_is_treated_as_unknown(self) -> None:
+        # 日本時間では 1/3 0:00 開始
+        event = sample_event(starts_at=datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc))
+        for deadline, expected in ((date(2027, 1, 3), date(2027, 1, 3)), (date(2027, 1, 4), None), (None, None)):
+            records, _ = _normalize_events(
+                document(),
+                [event.model_copy(update={"entry_deadline": deadline})],
+                now=datetime(2026, 12, 1, tzinfo=timezone.utc),
+            )
+            self.assertEqual(expected, records[0].entry_deadline)
+
 
 def sample_event(**update: object) -> ExtractedEvent:
     event = ExtractedEvent(
@@ -329,6 +390,7 @@ def sample_event(**update: object) -> ExtractedEvent:
         title="テスト大会",
         # 保存の対象期間（過去 1 日〜 550 日先）に入る日付にする
         starts_at=datetime.now(timezone.utc) + timedelta(days=30),
+        entry_deadline=None,
         venue="テスト体育館",
         competition="シングルス",
         detail_url=None,
@@ -344,6 +406,20 @@ class AllowAllRobots:
 
     def ensure_allowed(self, url: str) -> None:
         return None
+
+
+class LoadSourcePageCacheTest(unittest.TestCase):
+    def test_ignores_record_in_old_format(self) -> None:
+        now = datetime(2026, 12, 1, tzinfo=timezone.utc)
+        event = sample_event().model_dump(mode="json")
+        row = {
+            "url": "https://example.com/events", "content_hash": "a", "extractor_version": "b",
+            "extracted_events": [event], "last_fetched_at": now, "last_extracted_at": now,
+        }
+        with patch("jobs.schedule.store.fetch_source_page", return_value=row):
+            self.assertIsNotNone(load_source_page_cache("https://example.com/events"))
+            del event["entry_deadline"]
+            self.assertIsNone(load_source_page_cache("https://example.com/events"))
 
 
 @patch("jobs.schedule.service.save_source_page_cache")

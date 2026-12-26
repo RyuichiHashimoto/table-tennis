@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import date, datetime, time
 from html.parser import HTMLParser
 import os
 import re
@@ -23,6 +23,8 @@ P4MATCH_LIST_PATH = "/game/game_list.php"
 DEFAULT_PREFECTURES = frozenset({26, 27})  # 京都府・大阪府
 _TOKYO = ZoneInfo("Asia/Tokyo")
 _TIME_PATTERN = re.compile(r"(\d{1,2}):(\d{2})")
+_DEADLINE_PATTERN = re.compile(r"^(\d{1,2})/(\d{1,2})")
+_DEADLINE_CELL_INDEX = 5  # 締切日の列がある表では 6 列目
 
 
 def is_p4match_list(source_url: str) -> bool:
@@ -50,7 +52,11 @@ def parse_p4match_list(
     document: SourceDocument,
     prefectures: frozenset[int] | None = None,
 ) -> list[ExtractedEvent]:
-    """一覧の HTML から、指定した都道府県の大会を取り出す。同じ大会が 2 回載っていても 1 件にする。"""
+    """一覧の HTML から、指定した都道府県の大会を取り出す。
+
+    同じ大会が複数の表に載っていても 1 件にする。締切日の列は一部の表にしか無いので、
+    どれかの表に締切日があればそれを使う。
+    """
     targets = prefectures if prefectures is not None else configured_prefectures()
     parser = _ListParser()
     parser.feed(document.text)
@@ -59,11 +65,16 @@ def parse_p4match_list(
 
     events: dict[str, ExtractedEvent] = {}
     for row in parser.rows:
-        if row.city not in targets or row.game_id in events:
+        if row.city not in targets:
             continue
         event = _to_event(row)
-        if event is not None:
+        if event is None:
+            continue
+        known = events.get(row.game_id)
+        if known is None:
             events[row.game_id] = event
+        elif known.entry_deadline is None and event.entry_deadline is not None:
+            events[row.game_id] = known.model_copy(update={"entry_deadline": event.entry_deadline})
     return list(events.values())
 
 
@@ -153,6 +164,7 @@ def _to_event(row: _Row) -> ExtractedEvent | None:
         external_id=f"p4match-{row.game_id}",
         title=row.title,
         starts_at=starts_at,
+        entry_deadline=_entry_deadline(row, starts_at.date()),
         venue=venue,
         competition=competition,
         detail_url=row.detail_href or None,
@@ -160,6 +172,21 @@ def _to_event(row: _Row) -> ExtractedEvent | None:
         evidence="P4match list row",
         confidence=1.0,
     )
+
+
+def _entry_deadline(row: _Row, start_date: date) -> date | None:
+    """締切日の列（月/日）を日付にする。年は書かれていないので、開催日以前で最も近い年とする。"""
+    if len(row.cells) <= _DEADLINE_CELL_INDEX:
+        return None
+    shown = _DEADLINE_PATTERN.match(row.cells[_DEADLINE_CELL_INDEX])
+    if shown is None:
+        return None
+    month, day = int(shown.group(1)), int(shown.group(2))
+    try:
+        year = start_date.year if (month, day) <= (start_date.month, start_date.day) else start_date.year - 1
+        return date(year, month, day)
+    except ValueError:
+        return None
 
 
 def _squash(text: str) -> str:

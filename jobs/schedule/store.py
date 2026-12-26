@@ -7,6 +7,7 @@ from datetime import datetime
 import hashlib
 from typing import Iterator
 
+from pydantic import ValidationError
 from sqlalchemy import text
 
 from table_tennis_backend.common.postgresqldb import get_engine
@@ -49,9 +50,17 @@ def save_schedule_records(provider_url: str, records: list[ScheduleRecord]) -> i
 
 
 def load_source_page_cache(url: str) -> SourcePageCache | None:
-    """収集元ページの前回の本文ハッシュと抽出結果を読む。無ければ None。"""
+    """収集元ページの前回の本文ハッシュと抽出結果を読む。無ければ None。
+
+    項目が今と違う古い記録も None とし、抽出し直す。
+    """
     row = fetch_source_page(url)
-    return SourcePageCache.model_validate(row) if row is not None else None
+    if row is None:
+        return None
+    try:
+        return SourcePageCache.model_validate(row)
+    except ValidationError:
+        return None
 
 
 def save_source_page_cache(cache: SourcePageCache) -> None:
