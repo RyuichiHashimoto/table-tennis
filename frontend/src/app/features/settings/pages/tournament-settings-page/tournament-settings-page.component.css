@@ -13,12 +13,12 @@
 .toggle.active { border-color: var(--primary); background: var(--bg-selection); }
 .toggle.active span { left: 19px; background: var(--primary); }
 .toggle-label { font-size: var(--font-size-label); }
-.status-chip { padding: 4px 8px; border: 1px solid var(--line); font-size: var(--font-size-label); }
-.status-ok { border-color: var(--primary); background: var(--bg-selection); color: var(--primary-deep); }
-.status-error { border-color: var(--danger); background: var(--danger-soft); color: var(--danger); }
+.status-chip { padding: 4px 8px; font-size: var(--font-size-label); }
+.status-ok { background: var(--bg-selection); color: var(--primary-deep); }
+.status-error { background: var(--danger-soft); color: var(--danger); }
 .status-idle { color: var(--text-sub); }
 .row-actions { display: flex; gap: 6px; }
-.icon-action { min-width: 34px; padding-inline: 7px; }
+.icon-action { min-width: 34px; padding-inline: 7px; border: 0; background: transparent; }
 .conditions-grid, .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field { display: grid; gap: 6px; }
 .field > span { color: var(--text-sub); font-size: var(--font-size-label); font-weight: 600; }

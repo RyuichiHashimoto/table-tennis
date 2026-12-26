@@ -32,18 +32,15 @@
 .chip {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border: 1px solid var(--line);
   font-size: var(--font-size-label);
 }
 
 .status-ok {
-  border-color: var(--primary);
   background: var(--bg-selection);
   color: var(--primary-deep);
 }
 
 .status-error {
-  border-color: var(--danger);
   background: var(--danger-soft);
   color: var(--danger);
 }
@@ -142,6 +139,8 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
+  border: 0;
+  background: transparent;
 }
 
 .empty-message {
