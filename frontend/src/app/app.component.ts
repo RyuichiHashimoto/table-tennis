@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ChartNoAxesColumn, ClipboardList, LucideAngularModule } from 'lucide-angular';
+import { NavigationMenuComponent } from './core/components/navigation-menu/navigation-menu.component';
 import { ThemeService } from './core/services/theme.service';
 
 @Component({
@@ -13,6 +14,7 @@ import { ThemeService } from './core/services/theme.service';
     RouterLink,
     RouterLinkActive,
     LucideAngularModule,
+    NavigationMenuComponent,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',

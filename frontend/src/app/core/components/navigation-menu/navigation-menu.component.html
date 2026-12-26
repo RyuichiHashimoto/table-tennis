@@ -1,0 +1,24 @@
+<button
+  #toggleButton
+  type="button"
+  class="menu-toggle"
+  aria-controls="navigation-menu"
+  [attr.aria-label]="isOpen ? 'メニューを閉じる' : 'メニューを開く'"
+  [attr.aria-expanded]="isOpen"
+  (click)="toggle()"
+>
+  <lucide-icon [img]="isOpen ? CloseIcon : MenuIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
+</button>
+
+<div class="menu-overlay" *ngIf="isOpen" (click)="close()"></div>
+<nav id="navigation-menu" class="menu-drawer" [class.open]="isOpen" aria-label="設定メニュー">
+  <a
+    *ngFor="let item of items; trackBy: trackByPath"
+    [routerLink]="item.path"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+    (click)="close()"
+  >
+    {{ item.label }}
+  </a>
+</nav>

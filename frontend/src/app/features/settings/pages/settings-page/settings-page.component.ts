@@ -6,7 +6,6 @@ import { filter } from 'rxjs/operators';
 type SettingsSection = {
   id: 'tags' | 'tournaments' | 'display';
   path: string;
-  label: string;
   title: string;
   description: string;
   items: string[];
@@ -24,7 +23,6 @@ export class SettingsPageComponent {
     {
       id: 'tags',
       path: '/settings/tags',
-      label: 'タグ設定',
       title: 'タグ設定',
       description: 'ラリーに付与するタグの追加、削除、編集を行います。',
       items: ['タグ一覧', '表示順', '既定タグ候補'],
@@ -32,7 +30,6 @@ export class SettingsPageComponent {
     {
       id: 'tournaments',
       path: '/settings/tournaments',
-      label: '大会情報設定',
       title: '大会情報設定',
       description: '大会情報の参照サイトと、日程ページへの表示条件を設定します。',
       items: ['参照サイト', '表示条件'],
@@ -40,7 +37,6 @@ export class SettingsPageComponent {
     {
       id: 'display',
       path: '/settings/display',
-      label: '表示設定',
       title: '表示設定',
       description: 'テーマや画面表示に関する設定を行います。',
       items: ['テーマ'],
