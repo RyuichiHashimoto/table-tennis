@@ -22,6 +22,12 @@
   cursor: pointer;
 }
 
+/* スマホではタップ後もホバー状態が残るため、共通ボタンの緑の影を出さない（キーボード操作の枠は残す） */
+.site-summary:hover:not(:disabled, :focus-visible),
+.site-actions .ui-button:hover:not(:disabled, :focus-visible) {
+  box-shadow: none;
+}
+
 .site-name {
   flex: 1;
   min-width: 0;
@@ -36,12 +42,10 @@
 }
 
 .status-ok {
-  background: var(--bg-selection);
   color: var(--primary-deep);
 }
 
 .status-error {
-  background: var(--danger-soft);
   color: var(--danger);
 }
 
@@ -84,10 +88,6 @@
 
 .site-detail a {
   color: var(--primary-deep);
-}
-
-.memo {
-  white-space: pre-wrap;
 }
 
 .enabled-row {
