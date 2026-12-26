@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -28,10 +28,12 @@ def _normalize(row: dict[str, Any], source_url: str, index: int) -> ExtractedEve
     starts_at = datetime.fromisoformat(str(starts_at_value).replace("Z", "+00:00"))
     if starts_at.tzinfo is None:
         starts_at = starts_at.replace(tzinfo=ZoneInfo("Asia/Tokyo"))
+    deadline_value = _first(row, "entry_deadline", "application_deadline", "deadline")
     return ExtractedEvent(
         external_id=str(_first(row, "id", "external_id", "uuid")) if _first(row, "id", "external_id", "uuid") else None,
         title=str(title),
         starts_at=starts_at,
+        entry_deadline=_parse_date(deadline_value) if deadline_value else None,
         venue=str(_first(row, "venue", "location", "place") or ""),
         competition=str(_first(row, "competition", "league", "category") or ""),
         detail_url=str(_first(row, "url", "source_url", "link") or source_url),
@@ -39,6 +41,12 @@ def _normalize(row: dict[str, Any], source_url: str, index: int) -> ExtractedEve
         evidence="JSON source record",
         confidence=1.0,
     )
+
+
+def _parse_date(value: Any) -> date:
+    """日付または日時の文字列から、日本時間の日付を取り出す。"""
+    parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    return parsed.astimezone(ZoneInfo("Asia/Tokyo")).date() if parsed.tzinfo else parsed.date()
 
 
 def _first(row: dict[str, Any], *keys: str) -> Any:

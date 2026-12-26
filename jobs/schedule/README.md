@@ -166,6 +166,7 @@ classDiagram
         +str? external_id
         +str title
         +datetime starts_at
+        +date? entry_deadline
         +str venue
         +str competition
         +str? detail_url
@@ -178,6 +179,7 @@ classDiagram
         +str external_id
         +str title
         +datetime starts_at
+        +date? entry_deadline
         +str venue
         +str competition
         +str source_url
@@ -301,6 +303,7 @@ LLM を呼ばずに前回の抽出結果を使います。
 
 `ExtractedEvent.starts_at` はタイムゾーン必須です。タイムゾーンがない日時、
 中止された大会、信頼度が基準未満の大会、収集対象期間外の大会は保存しません。
+`entry_deadline`（申込締切日）は、書かれていない場合と、開催開始日より後の日付の場合は null にします。
 
 ## 実行方法
 

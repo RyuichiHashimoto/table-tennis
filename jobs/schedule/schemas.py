@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -34,6 +34,7 @@ class ExtractedEvent(BaseModel):
     external_id: str | None
     title: str = Field(min_length=1)
     starts_at: datetime
+    entry_deadline: date | None
     venue: str
     competition: str
     detail_url: str | None
@@ -101,6 +102,7 @@ class ScheduleRecord(BaseModel):
     external_id: str
     title: str
     starts_at: datetime
+    entry_deadline: date | None
     venue: str
     competition: str
     source_url: str

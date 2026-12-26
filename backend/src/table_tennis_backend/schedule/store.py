@@ -1,12 +1,15 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import Boolean, DateTime, Integer, Text, UniqueConstraint, delete, select
+from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, delete, select
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
 
 from table_tennis_backend.common.postgresqldb import Base, get_engine
+
+JST = ZoneInfo("Asia/Tokyo")
 
 
 class ScheduledMatch(Base):
@@ -17,6 +20,8 @@ class ScheduledMatch(Base):
     external_id: Mapped[str] = mapped_column(Text, nullable=False)
     title: Mapped[str] = mapped_column(Text, nullable=False)
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    # 申込締切日。分からない大会は NULL
+    entry_deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     venue: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     competition: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
@@ -149,10 +154,21 @@ def _serialize_source(row: ScheduleSource) -> dict[str, Any]:
     }
 
 
-def fetch_scheduled_matches() -> list[dict[str, Any]]:
+def is_schedule_visible(starts_at: datetime, entry_deadline: date | None, today: date) -> bool:
+    """日程に表示する大会なら True。
+
+    申込締切日の当日まで表示する。締切日が分からない大会は、開催開始日（日本時間）の当日まで表示する。
+    """
+    last_visible_date = entry_deadline or starts_at.astimezone(JST).date()
+    return today <= last_visible_date
+
+
+def fetch_scheduled_matches(today: date | None = None) -> list[dict[str, Any]]:
+    """表示する大会を開始日時の順に返す。申込や開催の日を過ぎた大会は除く（DB には残す）。"""
+    current = today or datetime.now(JST).date()
     with Session(get_engine()) as session:
         rows = session.query(ScheduledMatch).order_by(ScheduledMatch.starts_at.asc()).all()
-        return [_serialize(row) for row in rows]
+        return [_serialize(row) for row in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
 
 
 def upsert_scheduled_matches(provider_url: str, events: list[dict[str, Any]]) -> int:
@@ -161,7 +177,7 @@ def upsert_scheduled_matches(provider_url: str, events: list[dict[str, Any]]) ->
             values = {**event, "provider_url": provider_url, "fetched_at": func.now()}
             statement = insert(ScheduledMatch).values(**values).on_conflict_do_update(
                 constraint="scheduled_matches_provider_url_external_id_key",
-                set_={key: values[key] for key in ("title", "starts_at", "venue", "competition", "source_url", "fetched_at")},
+                set_={key: values[key] for key in ("title", "starts_at", "entry_deadline", "venue", "competition", "source_url", "fetched_at")},
             )
             session.execute(statement)
         session.commit()
@@ -213,6 +229,8 @@ def save_source_page(
 
 def _serialize(row: ScheduledMatch) -> dict[str, Any]:
     return {"id": row.id, "external_id": row.external_id, "title": row.title,
-            "starts_at": row.starts_at.isoformat(), "venue": row.venue,
+            "starts_at": row.starts_at.isoformat(),
+            "entry_deadline": row.entry_deadline.isoformat() if row.entry_deadline else None,
+            "venue": row.venue,
             "competition": row.competition, "source_url": row.source_url,
             "fetched_at": row.fetched_at.isoformat()}
