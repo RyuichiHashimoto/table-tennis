@@ -14,6 +14,7 @@ from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
 from jobs.schedule.extractor import extract_schedule, extractor_version
 from jobs.schedule.matching import reuse_stored_ids
+from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import parse_p4match_list
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
@@ -113,14 +114,22 @@ def _import_source(
     robots: RobotsChecker | None = None,
 ) -> SourceImportResult:
     try:
-        (robots or RobotsChecker(allowed_domains=allowed_domains)).ensure_allowed(source_url)
-        document = fetch_source(source_url, allowed_domains=allowed_domains)
+        checker = robots or RobotsChecker(allowed_domains=allowed_domains)
+
+        def fetch_allowed(url: str) -> SourceDocument:
+            checker.ensure_allowed(url)
+            return fetch_source(url, allowed_domains=allowed_domains)
+
+        document = fetch_allowed(source_url)
+        detail_errors: list[str] = []
         cache: SourcePageCache | None = None
         llm_skipped = False
         if document.kind == "json":
             events = parse_json_schedule(document)
         elif document.kind == "p4match":
             events = parse_p4match_list(document)
+        elif document.kind == "njsf":
+            events, detail_errors = collect_njsf_events(document, lambda url: fetch_allowed(url).text)
         else:
             events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)
@@ -137,6 +146,8 @@ def _import_source(
             imported=imported,
             skipped=skipped,
             llm_skipped=llm_skipped,
+            # 読めた大会は保存したうえで、読めなかった詳細ページをエラーとして残す
+            error="; ".join(detail_errors) or None,
         )
     except Exception as exc:
         return SourceImportResult(source_url=source_url, error=str(exc))
