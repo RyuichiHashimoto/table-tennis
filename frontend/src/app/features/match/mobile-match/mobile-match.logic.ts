@@ -95,6 +95,26 @@ export function isSetComplete(score: ScoreSnapshot): boolean {
   return Math.max(score.me, score.op) >= 11 && Math.abs(score.me - score.op) >= 2;
 }
 
+/** 終了したゲームだけを数えて、それぞれが取ったゲーム数を返す。 */
+export function gamesWon(points: ReadonlyArray<{ setNo: number; pointWinner: PlayerSide }>): ScoreSnapshot {
+  const scores = new Map<number, ScoreSnapshot>();
+  for (const point of points) {
+    const score = scores.get(point.setNo) ?? { me: 0, op: 0 };
+    score[point.pointWinner] += 1;
+    scores.set(point.setNo, score);
+  }
+  const games: ScoreSnapshot = { me: 0, op: 0 };
+  for (const score of scores.values()) {
+    if (isSetComplete(score)) games[score.me > score.op ? 'me' : 'op'] += 1;
+  }
+  return games;
+}
+
+/** どちらかが過半数のゲームを取り、試合が決まっていれば true。 */
+export function isMatchComplete(games: ScoreSnapshot, bestOf: number): boolean {
+  return Math.max(games.me, games.op) > bestOf / 2;
+}
+
 export function candidateCounts(candidates: AnalysisCandidate[]): Record<CandidateStatus, number> {
   return candidates.reduce(
     (counts, candidate) => ({ ...counts, [candidate.status]: counts[candidate.status] + 1 }),
