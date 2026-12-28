@@ -2,13 +2,18 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException
 
-from table_tennis_backend.schedule.schemas import ScheduleSourceCreateRequest, ScheduleSourceUpdateRequest
+from table_tennis_backend.schedule.schemas import (
+    ScheduleSourceCreateRequest,
+    ScheduleSourceUpdateRequest,
+    ScheduleVisibilityUpdateRequest,
+)
 from table_tennis_backend.schedule.store import (
     DuplicateSourceUrlError,
     create_schedule_source,
     delete_schedule_source,
     fetch_schedule_sources,
     fetch_scheduled_matches,
+    set_schedule_hidden,
     update_schedule_source,
 )
 
@@ -16,8 +21,18 @@ router = APIRouter(prefix="/schedule", tags=["schedule"])
 
 
 @router.get("")
-def list_schedule() -> list[dict[str, Any]]:
-    return fetch_scheduled_matches()
+def list_schedule(hidden: bool = False) -> list[dict[str, Any]]:
+    """大会日程を返す。hidden=true なら、非表示にした大会だけを返す。"""
+    return fetch_scheduled_matches(hidden=hidden)
+
+
+@router.patch("/{schedule_id}")
+def update_schedule_visibility_api(schedule_id: int, req: ScheduleVisibilityUpdateRequest) -> dict[str, Any]:
+    """大会を非表示にする、または表示に戻す。"""
+    updated = set_schedule_hidden(schedule_id, req.hidden)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="schedule not found")
+    return updated
 
 
 @router.get("/sources")

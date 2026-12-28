@@ -22,11 +22,12 @@ flowchart LR
   api --> ui["フロント 日程画面"]
 ```
 
-- 書き込みは収集ジョブ（[jobs/schedule/README.md](../../../jobs/schedule/README.md)）だけ。画面から大会を手で登録・編集する経路はない。
+- 書き込みは収集ジョブ（[jobs/schedule/README.md](../../../jobs/schedule/README.md)）だけ。画面から大会を手で登録・編集する経路はない（非表示の設定だけは `PATCH /schedule/{id}` で変えられる）。
   以前の `POST /schedule/refresh` は廃止した。
 - 読み出しは `GET /schedule`。`starts_at` の昇順で返す。
   申込締切日（`entry_deadline`）を過ぎた大会は除く。締切日が不明な大会は、開催開始日を過ぎたら除く。
   どちらも日本時間で判定し、当日は表示する。除いた大会も DB には残る。
+  `hidden` が true の大会も除く。`GET /schedule?hidden=true` なら、非表示にした大会だけを返す。
 
 ### 主なカラムの意味
 
@@ -40,6 +41,7 @@ flowchart LR
   | `venue` | 開催地。無ければ空文字 | `venue` / `location` / `place` |
   | `competition` | 大会区分・リーグ・カテゴリ。無ければ空文字 | `competition` / `league` / `category` |
   | `source_url` | イベント詳細の URL。無ければ `provider_url` と同じ | `url` / `source_url` / `link` |
+  | `hidden` | 非表示の設定。NULL は未設定（表示する）、true は非表示、false は画面で表示に戻したもの。upsert では変えない | （画面・収集ジョブ） |
   | `fetched_at` | 最後に取得・更新した日時 | （DB の `now()`） |
 
 ### 約束ごと

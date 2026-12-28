@@ -47,6 +47,78 @@
   gap: 12px;
 }
 
+.schedule-item {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+
+.hide-button {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.hide-button:hover,
+.hide-button:focus-visible {
+  color: var(--danger);
+}
+
+.hide-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.hidden-schedules {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.hidden-schedules ul {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hidden-schedules li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.hidden-schedules li div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hidden-schedules li span {
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+.hidden-schedules li .ui-button {
+  flex: 0 0 auto;
+}
+
 .schedule-card {
   display: grid;
   grid-template-columns: 50px minmax(0, 1fr) 18px;

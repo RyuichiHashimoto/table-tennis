@@ -1,4 +1,4 @@
-"""大会日程の参照サイト API のリクエストスキーマ。"""
+"""大会日程と参照サイトの API のリクエストスキーマ。"""
 
 from urllib.parse import urlparse
 
@@ -20,6 +20,10 @@ def _validate_name(value: str) -> str:
     if not name:
         raise ValueError("name is required")
     return name
+
+
+class ScheduleVisibilityUpdateRequest(BaseModel):
+    hidden: bool
 
 
 class ScheduleSourceCreateRequest(BaseModel):

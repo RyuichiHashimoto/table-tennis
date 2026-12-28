@@ -14,7 +14,7 @@ from typing import Protocol, TypeVar
 import unicodedata
 from zoneinfo import ZoneInfo
 
-from jobs.schedule.schemas import ScheduleRecord, StoredSchedule
+from jobs.schedule.schemas import ExtractedEvent, ScheduleRecord, StoredSchedule
 
 
 _TOKYO = ZoneInfo("Asia/Tokyo")
@@ -59,6 +59,22 @@ def reuse_stored_ids(records: list[ScheduleRecord], stored: list[StoredSchedule]
     return [
         record.model_copy(update={"external_id": matched.get(record.external_id, record.external_id)})
         for record in records
+    ]
+
+
+def find_stored_non_tournaments(events: list[ExtractedEvent], stored: list[StoredSchedule]) -> list[str]:
+    """大会以外と判定した催しと、開催日・名前が同じ登録済みの行の external_id を返す。
+
+    大会以外を除く判定を入れる前に登録した行や、判定が変わった行を見つけるために使う。
+    同じ日・同じ名前の大会もあるときは、大会を隠さないよう対象にしない。
+    """
+    tournaments = _group_by_date_and_title([e for e in events if e.kind == "tournament"], _normalize_title)
+    others = _group_by_date_and_title([e for e in events if e.kind != "tournament"], _normalize_title)
+    return [
+        item.external_id
+        for key, items in _group_by_date_and_title(stored, _normalize_title).items()
+        if key in others and key not in tournaments
+        for item in items
     ]
 
 

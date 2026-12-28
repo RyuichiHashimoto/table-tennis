@@ -15,6 +15,7 @@ from table_tennis_backend.schedule.store import (
     fetch_enabled_source_urls,
     fetch_source_page,
     fetch_stored_schedules,
+    hide_scheduled_matches,
     record_schedule_source_result,
     save_source_page,
     upsert_scheduled_matches,
@@ -48,6 +49,11 @@ def schedule_job_lock() -> Iterator[bool]:
 def load_stored_schedules(provider_url: str) -> list[StoredSchedule]:
     """収集元の登録済みの大会を読む。"""
     return [StoredSchedule.model_validate(row) for row in fetch_stored_schedules(provider_url)]
+
+
+def hide_schedules(provider_url: str, external_ids: list[str]) -> int:
+    """登録済みの行を非表示にする。画面で設定済みの行は変えない。"""
+    return hide_scheduled_matches(provider_url, external_ids)
 
 
 def save_schedule_records(provider_url: str, records: list[ScheduleRecord]) -> int:

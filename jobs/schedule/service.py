@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import discover_sources
 from jobs.schedule.extractor import extract_schedule, extractor_version
-from jobs.schedule.matching import reuse_stored_ids
+from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import parse_p4match_list
 from jobs.schedule.robots import RobotsChecker
@@ -28,6 +28,7 @@ from jobs.schedule.schemas import (
 )
 from jobs.schedule.sources import fetch_source
 from jobs.schedule.store import (
+    hide_schedules,
     load_enabled_source_urls,
     load_source_page_cache,
     load_stored_schedules,
@@ -134,9 +135,15 @@ def _import_source(
             events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)
         # LLM は読むたびに書き方が変わるので、登録済みの同じ大会があれば上書きする
-        if cache is not None and records:
-            records = reuse_stored_ids(records, load_stored_schedules(source_url))
+        non_tournament_ids: list[str] = []
+        if cache is not None and events:
+            stored = load_stored_schedules(source_url)
+            records = reuse_stored_ids(records, stored)
+            non_tournament_ids = find_stored_non_tournaments(events, stored)
         imported = save_schedule_records(source_url, records) if records else 0
+        # 以前に大会として登録した講習会などを、日程画面に出さないようにする
+        if non_tournament_ids:
+            hide_schedules(source_url, non_tournament_ids)
         # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
         if cache is not None:
             save_source_page_cache(cache)

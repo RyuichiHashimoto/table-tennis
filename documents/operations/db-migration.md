@@ -27,6 +27,8 @@ backend は起動の前に `python -m table_tennis_backend.common.migrate` を�
 | 0002 | `schedule_source_pages`（大会日程の本文ハッシュと抽出結果）。すでにあれば作らない |
 | 0003 | `downloaded_videos`（ダウンロード済み動画。動画用 SQLite の `tt_analyzer.db` から移した） |
 | 0004 | `schedule_sources`（大会日程の参照サイト）。初期値として、2026-12 時点の収集元 6 件を登録する |
+| 0005 | `scheduled_matches.entry_deadline`（申込締切日） |
+| 0006 | `scheduled_matches.hidden`（日程の非表示） |
 
 ## 新しい版を作る
 

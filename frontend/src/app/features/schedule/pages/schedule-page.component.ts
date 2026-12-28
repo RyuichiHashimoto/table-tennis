@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { runtimeConfig } from '../../../core/config/runtime-config';
+import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
 
 interface ScheduledMatch {
@@ -25,12 +26,15 @@ interface ScheduleGroup {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, SearchFilterBarComponent],
+  imports: [CommonModule, FormsModule, EyeOffIconComponent, SearchFilterBarComponent],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
 export class SchedulePageComponent implements OnInit {
   matches: ScheduledMatch[] = [];
+  hiddenMatches: ScheduledMatch[] = [];
+  showHidden = false;
+  updatingId: number | null = null;
   loading = false;
   error = '';
   searchQuery = '';
@@ -76,6 +80,30 @@ export class SchedulePageComponent implements OnInit {
     }).format(new Date(value));
   }
 
+  formatDate(value: string): string { return this.formatDateLabel(value); }
+
+  /** 大会を非表示にする、または表示に戻す。 */
+  async setHidden(match: ScheduledMatch, hidden: boolean): Promise<void> {
+    if (this.updatingId !== null) return;
+    this.updatingId = match.id;
+    this.error = '';
+    try {
+      await this.request<ScheduledMatch>(`/schedule/${match.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ hidden }),
+      });
+      const [from, to] = hidden ? [this.matches, this.hiddenMatches] : [this.hiddenMatches, this.matches];
+      const removed = from.filter((item) => item.id !== match.id);
+      const added = [...to, match].sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
+      [this.matches, this.hiddenMatches] = hidden ? [removed, added] : [added, removed];
+    } catch (error) {
+      this.error = error instanceof Error ? error.message : '表示の設定を変更できませんでした。';
+    } finally {
+      this.updatingId = null;
+    }
+  }
+
   private formatDateKey(value: string): string {
     const parts = new Intl.DateTimeFormat('en-CA', {
       year: 'numeric',
@@ -113,7 +141,10 @@ export class SchedulePageComponent implements OnInit {
     this.loading = true;
     this.error = '';
     try {
-      this.matches = await this.request<ScheduledMatch[]>('/schedule');
+      [this.matches, this.hiddenMatches] = await Promise.all([
+        this.request<ScheduledMatch[]>('/schedule'),
+        this.request<ScheduledMatch[]>('/schedule?hidden=true'),
+      ]);
     } catch (error) {
       this.error = error instanceof Error ? error.message : '日程を読み込めませんでした。';
     } finally {
@@ -121,8 +152,8 @@ export class SchedulePageComponent implements OnInit {
     }
   }
 
-  private async request<T>(path: string): Promise<T> {
-    const response = await fetch(`${runtimeConfig.apiBase}${path}`);
+  private async request<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(`${runtimeConfig.apiBase}${path}`, init);
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
       throw new Error(body.detail || `API error (${response.status})`);

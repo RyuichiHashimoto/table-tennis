@@ -2,7 +2,7 @@ from datetime import date, datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, delete, select
+from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, delete, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
@@ -25,6 +25,8 @@ class ScheduledMatch(Base):
     venue: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     competition: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    # NULL: 未設定（表示する） / true: 非表示 / false: 画面で表示に戻した（収集ジョブは非表示にしない）
+    hidden: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -163,12 +165,50 @@ def is_schedule_visible(starts_at: datetime, entry_deadline: date | None, today:
     return today <= last_visible_date
 
 
-def fetch_scheduled_matches(today: date | None = None) -> list[dict[str, Any]]:
-    """表示する大会を開始日時の順に返す。申込や開催の日を過ぎた大会は除く（DB には残す）。"""
+def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) -> list[dict[str, Any]]:
+    """表示する大会を開始日時の順に返す。申込や開催の日を過ぎた大会は除く（DB には残す）。
+
+    hidden が True なら、代わりに非表示にした大会を返す。
+    """
     current = today or datetime.now(JST).date()
     with Session(get_engine()) as session:
-        rows = session.query(ScheduledMatch).order_by(ScheduledMatch.starts_at.asc()).all()
+        is_hidden = ScheduledMatch.hidden.is_(True)
+        statement = (
+            select(ScheduledMatch)
+            .where(is_hidden if hidden else ~is_hidden)
+            .order_by(ScheduledMatch.starts_at.asc())
+        )
+        rows = session.scalars(statement).all()
         return [_serialize(row) for row in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
+
+
+def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None:
+    """大会を非表示にする、または表示に戻す。無ければ None。"""
+    with Session(get_engine()) as session:
+        row = session.get(ScheduledMatch, schedule_id)
+        if row is None:
+            return None
+        row.hidden = hidden
+        session.commit()
+        session.refresh(row)
+        return _serialize(row)
+
+
+def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
+    """収集ジョブが大会以外と判定した行を非表示にする。画面で設定済みの行は変えない。"""
+    statement = (
+        update(ScheduledMatch)
+        .where(
+            ScheduledMatch.provider_url == provider_url,
+            ScheduledMatch.external_id.in_(external_ids),
+            ScheduledMatch.hidden.is_(None),
+        )
+        .values(hidden=True)
+    )
+    with Session(get_engine()) as session:
+        result = session.execute(statement)
+        session.commit()
+        return int(result.rowcount)
 
 
 def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
@@ -244,4 +284,5 @@ def _serialize(row: ScheduledMatch) -> dict[str, Any]:
             "entry_deadline": row.entry_deadline.isoformat() if row.entry_deadline else None,
             "venue": row.venue,
             "competition": row.competition, "source_url": row.source_url,
+            "hidden": bool(row.hidden),
             "fetched_at": row.fetched_at.isoformat()}

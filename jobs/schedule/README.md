@@ -20,7 +20,7 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `p4match.py` | P4match の大会一覧をLLMを使わず大会情報へ変換し、指定した都道府県だけ残す | `SourceDocument` → `ExtractedEvent` |
 | `njsf.py` | 新日本スポーツ連盟の卓球ページをLLMを使わず大会情報へ変換する。京都・大阪の大会だけ詳細ページを読む | `SourceDocument` → `ExtractedEvent` |
 | `extractor.py` | HTML・PDF本文をLLMへ渡し、大会情報を構造化する | `SourceDocument` → `ExtractedEvent` |
-| `matching.py` | LLMで読んだ大会を登録済みの大会と照合し、同じ大会なら `external_id` を引き継ぐ | `ScheduleRecord` → `ScheduleRecord` |
+| `matching.py` | 大会以外と判定した催しの登録済みの行を探す。また、LLMで読んだ大会を登録済みの大会と照合し、同じ大会なら `external_id` を引き継ぐ | `ScheduleRecord` → `ScheduleRecord` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
 | `store.py` | PostgreSQLの重複実行ロック、参照サイトの読み出しと結果の記録、日程のupsert、本文ハッシュと抽出結果の記録を行う | `ScheduleRecord`・`SourcePageCache` ↔ DB |
 | `__init__.py` | 外部へ公開するジョブ関数を定義する | `run_schedule_import` |
@@ -331,7 +331,8 @@ LLM を呼ばずに前回の抽出結果を使います。
 中止された大会、信頼度が基準未満の大会、収集対象期間外の大会は保存しません。
 `kind` が `other` のもの（講習会・練習会・教室・レッスン・体験会など）も保存しません。HTML・PDF では LLM が判定し、
 迷う場合は大会（`tournament`）として残します。JSON・P4match・新日本スポーツ連盟は LLM を使わないので、すべて大会として扱います。
-収集ジョブは保存済みの日程を削除しないので、この判定を入れる前に保存した講習会などは、DB から手で削除します。
+以前に大会として保存した行のうち、同じ収集元・同じ開催日・同じ名前の催しが大会以外と判定されたものは、
+収集のたびに**自動で非表示**にします（行は残す）。日程画面で「表示に戻す」を押した行は、その後も非表示にしません。
 `entry_deadline`（申込締切日）は、書かれていない場合と、開催開始日より後の日付の場合は null にします。
 
 ## 二重登録の防止（登録済みの大会との照合）
