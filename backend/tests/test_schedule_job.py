@@ -10,6 +10,7 @@ from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
 from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
 from jobs.schedule.matching import reuse_stored_ids
+from jobs.schedule.njsf import collect_njsf_events, is_njsf_list
 from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
 from jobs.schedule.robots import RobotsChecker, RobotsDisallowedError, robots_url_for
 from jobs.schedule.schemas import (
@@ -185,6 +186,122 @@ class P4matchListTest(unittest.TestCase):
             configured_prefectures("大阪")
         with self.assertRaises(ValueError):
             configured_prefectures("48")
+
+
+NJSF_URL = "https://www.njsf.net/zenkoku/tabletennis/"
+NJSF_EVENT_URL = "https://www.njsf.net/zenkoku/events/event/"
+
+
+def njsf_row(slug: str, venue: str | None, title: str = "卓球大会", shown: str = "2027年 1月 28日") -> str:
+    venue_class = f"eo-event-venue-{venue} " if venue else ""
+    return (
+        f'<li class="{venue_class}eo-event-cat-tabletennis eo-all-day"> '
+        f'<a href="{NJSF_EVENT_URL}{slug}/">{title}</a> ｜ {shown} </li>'
+    )
+
+
+def njsf_document(*rows: str) -> SourceDocument:
+    return SourceDocument(
+        source_url=NJSF_URL,
+        content_type="text/html",
+        kind="njsf",
+        text=f'<ul><li>メニュー</li></ul><ul  class="eo-events eo-events-shortcode">{"".join(rows)}</ul>',
+        fetched_at=datetime.now(timezone.utc),
+    )
+
+
+class NjsfListTest(unittest.TestCase):
+    DETAIL = "日にち：2027年1月28日(木)\n会場：東大阪アリーナ\n競技種目：①男子S②女子S\n申込締切：2026年12月28日(月)"
+
+    def collect(self, *rows: str, detail: str = DETAIL) -> list[ExtractedEvent]:
+        events, errors = collect_njsf_events(njsf_document(*rows), lambda _url: detail, sleep=lambda _sec: None)
+        self.assertEqual([], errors)
+        return events
+
+    def test_detects_list_url(self) -> None:
+        self.assertTrue(is_njsf_list(NJSF_URL))
+        self.assertTrue(is_njsf_list("https://www.njsf.net/zenkoku/tabletennis"))
+        self.assertFalse(is_njsf_list(NJSF_EVENT_URL + "2027-0128osaka/"))
+        self.assertFalse(is_njsf_list("https://example.com/zenkoku/tabletennis/"))
+
+    def test_reads_details_of_target_prefectures_only(self) -> None:
+        fetched: list[str] = []
+        waits: list[float] = []
+
+        def fetch(url: str) -> str:
+            fetched.append(url)
+            return self.DETAIL
+
+        source = njsf_document(
+            njsf_row("2027-0128osaka", "osaka", "第28回東大阪平日シングルス"),
+            njsf_row("2027-0128tokyo", "tokyo"),
+            njsf_row("2027-0128osaka", "osaka", "第28回東大阪平日シングルス"),
+            njsf_row("2027-0124kyoto-2", None),
+        )
+        events, errors = collect_njsf_events(source, fetch, sleep=waits.append)
+
+        self.assertEqual([], errors)
+        self.assertEqual([NJSF_EVENT_URL + "2027-0128osaka/", NJSF_EVENT_URL + "2027-0124kyoto-2/"], fetched)
+        self.assertEqual([5, 5], waits)
+        event = events[0]
+        self.assertEqual("njsf-2027-0128osaka", event.external_id)
+        self.assertEqual("第28回東大阪平日シングルス", event.title)
+        self.assertEqual("2027-01-28T00:00:00+09:00", event.starts_at.isoformat())
+        self.assertEqual("東大阪アリーナ", event.venue)
+        self.assertEqual("新日本スポーツ連盟（①男子S②女子S）", event.competition)
+        self.assertEqual(date(2026, 12, 28), event.entry_deadline)
+
+    def test_venue_class_takes_priority_over_url(self) -> None:
+        self.assertEqual([], self.collect(njsf_row("2027-0128osaka", "hyogo")))
+
+    def test_reads_deadline_formats(self) -> None:
+        cases = {
+            "申込期間：11月29日～12月19日": date(2026, 12, 19),
+            "申込期間：2026年12月15日～1月4日": date(2027, 1, 4),
+            "申込期間：12月1日〜20日": date(2026, 12, 20),
+            "申込締切：２０２７年１月４日（月）": date(2027, 1, 4),
+            "申込期間：12月1日～": None,
+            "申込締切：定員になり次第": None,
+        }
+        for line, expected in cases.items():
+            with self.subTest(line=line):
+                events = self.collect(njsf_row("2027-0128osaka", "osaka"), detail=f"会場：体育館\n{line}")
+                self.assertEqual(expected, events[0].entry_deadline)
+
+    def test_reads_start_time_and_cancellation(self) -> None:
+        events = self.collect(
+            njsf_row("a", "osaka", shown="2027年 1月 15日 8:00 AM"),
+            njsf_row("b", "osaka", title="【中止】卓球大会", shown="2027年 1月 15日 1:30 PM"),
+        )
+        self.assertEqual(["08:00", "13:30"], [event.starts_at.strftime("%H:%M") for event in events])
+        self.assertEqual(["scheduled", "cancelled"], [event.status for event in events])
+
+    def test_rejects_page_without_rows(self) -> None:
+        with self.assertRaises(ValueError):
+            self.collect()
+
+    @patch("jobs.schedule.njsf.time.sleep")
+    @patch("jobs.schedule.service.save_schedule_records", side_effect=lambda _url, records: len(records))
+    @patch("jobs.schedule.service.fetch_source")
+    def test_import_saves_readable_events_and_reports_failed_details(self, fetch, save_records, _sleep) -> None:
+        upcoming = datetime.now(timezone.utc) + timedelta(days=2)
+        shown = f"{upcoming.year}年 {upcoming.month}月 {upcoming.day}日"
+        source = njsf_document(njsf_row("good", "osaka", shown=shown), njsf_row("bad", "kyoto", shown=shown))
+
+        def fake_fetch(url: str, **_kwargs: object) -> SourceDocument:
+            if url == NJSF_URL:
+                return source
+            if url.endswith("/bad/"):
+                raise SourceFetchError("HTTP 500")
+            return document(text=self.DETAIL)
+
+        fetch.side_effect = fake_fetch
+        result = _import_source(NJSF_URL, robots=AllowAllRobots())
+
+        self.assertEqual(1, result.imported)
+        self.assertIn("/bad/: HTTP 500", result.error or "")
+        saved = save_records.call_args.args[1]
+        self.assertEqual([NJSF_EVENT_URL + "good/"], [record.source_url for record in saved])
 
 
 class ExtractorTest(unittest.TestCase):
