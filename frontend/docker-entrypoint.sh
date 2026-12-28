@@ -9,5 +9,6 @@ window.__env = window.__env || {
 };
 EOF
 
-npm install
+# package-lock.json に記録した版だけを入れる
+npm ci
 npm start
