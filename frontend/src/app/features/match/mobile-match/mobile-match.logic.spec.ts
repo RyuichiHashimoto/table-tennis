@@ -1,4 +1,4 @@
-import { candidateCounts, initialMobileMatchState, isSetComplete, nextServer, oppositeSide, pointRows, scorePoints, upsertCandidatePoint } from './mobile-match.logic';
+import { candidateCounts, gamesWon, initialMobileMatchState, isMatchComplete, isSetComplete, nextServer, oppositeSide, pointRows, scorePoints, upsertCandidatePoint } from './mobile-match.logic';
 
 function equal<T>(actual: T, expected: T, label: string): void {
   if (actual !== expected) throw new Error(`${label}: expected ${String(expected)}, received ${String(actual)}`);
@@ -23,6 +23,23 @@ equal(isSetComplete({ me: 11, op: 10 }), false, 'set continues at a one-point le
 equal(isSetComplete({ me: 12, op: 10 }), true, 'deuce set completes with a two-point lead');
 equal(isSetComplete({ me: 10, op: 12 }), true, 'opponent can complete the set');
 
+function gamePoints(setNo: number, me: number, op: number): { setNo: number; pointWinner: 'me' | 'op' }[] {
+  return [
+    ...Array.from({ length: me }, () => ({ setNo, pointWinner: 'me' as const })),
+    ...Array.from({ length: op }, () => ({ setNo, pointWinner: 'op' as const })),
+  ];
+}
+
+const games = gamesWon([...gamePoints(1, 11, 8), ...gamePoints(2, 9, 11), ...gamePoints(3, 12, 10), ...gamePoints(4, 10, 9)]);
+equal(games.me, 2, 'games won ignore an unfinished game');
+equal(games.op, 1, 'games won by opponent');
+equal(gamesWon([]).me, 0, 'no games before the first point');
+equal(isMatchComplete({ me: 2, op: 2 }, 5), false, 'best of 5 continues at 2-2');
+equal(isMatchComplete({ me: 3, op: 1 }, 5), true, 'best of 5 completes at 3 games');
+equal(isMatchComplete({ me: 2, op: 3 }, 5), true, 'opponent can complete the match in the last game');
+equal(isMatchComplete({ me: 3, op: 1 }, 7), false, 'best of 7 continues at 3 games');
+equal(isMatchComplete({ me: 0, op: 4 }, 7), true, 'best of 7 completes at 4 games');
+
 const counts = candidateCounts(state.candidates);
 equal(counts.confirmed, 38, 'confirmed candidates');
 equal(counts.unconfirmed, 5, 'unconfirmed candidates');
@@ -35,4 +52,4 @@ const secondUpsert = upsertCandidatePoint(firstUpsert.points, { ...candidate, li
 equal(firstUpsert.points.length, 8, 'linked candidate does not duplicate sample point');
 equal(secondUpsert.points.length, 8, 'repeated approval does not duplicate point');
 
-console.log('mobile match logic: 21 checks passed');
+console.log('mobile match logic: 29 checks passed');

@@ -5,7 +5,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Flag, Info, LucideAngularModule, Minus, Play, Plus, SkipBack, Undo2 } from 'lucide-angular';
 import { Match, PointInsertion, PointMoveHistory, Rally, Side } from '../../table-tennis/models/models';
 import { AppStateService, MatchInputState } from '../../table-tennis/services/app-state.service';
-import { isSetComplete, nextServer, oppositeSide } from './mobile-match.logic';
+import { gamesWon, isMatchComplete, isSetComplete, nextServer, oppositeSide } from './mobile-match.logic';
 import { MobileScreen } from './mobile-match.models';
 
 type RecordingState = 'idle' | 'recording' | 'editing' | 'saving';
@@ -280,13 +280,17 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
     return this.availableSets.find((setNo) => setNo > this.selectedSet);
   }
 
-  get setWinnerLabel(): string {
-    return this.score.me > this.score.op ? '自分' : '相手';
+  get gameCount(): { me: number; op: number } {
+    return gamesWon(this.rallies);
+  }
+
+  get isMatchComplete(): boolean {
+    return isMatchComplete(this.gameCount, this.match?.bestOf ?? 5);
   }
 
   openSetAdvanceConfirmation(source: 'manual' | 'automatic' = 'manual'): void {
     if (this.hasPendingRally || this.isSetAdvanceConfirmOpen) return;
-    if (this.nextSetNo === undefined) {
+    if (this.nextSetNo === undefined && !this.isMatchComplete) {
       if (source === 'manual') this.showToast('これ以上更新できるセットはありません');
       return;
     }
@@ -322,6 +326,13 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
     } finally {
       this.isUpdatingSet = false;
     }
+  }
+
+  /** 確認を閉じて試合詳細ページへ移る。勝敗は記録したスコアから計算されるため、保存する情報はない。 */
+  completeMatch(): void {
+    this.isSetAdvanceConfirmOpen = false;
+    this.resumeAfterSetAdvancePrompt = false;
+    this.openSettings();
   }
 
   async toggleServer(): Promise<void> {
@@ -671,7 +682,7 @@ export class MobileMatchAppComponent implements OnInit, OnDestroy {
       this.clearRallyDraft();
       this.videoEnded = false;
       this.showToast(`${winnerLabel}を記録しました`);
-      if (isSetComplete(this.score) && this.nextSetNo !== undefined) this.openSetAdvanceConfirmation('automatic');
+      if (isSetComplete(this.score) && (this.nextSetNo !== undefined || this.isMatchComplete)) this.openSetAdvanceConfirmation('automatic');
       else this.player?.playVideo();
     } catch (error) {
       this.recordingState = 'editing';
