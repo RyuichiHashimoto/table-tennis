@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
 from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
-from jobs.schedule.matching import reuse_stored_ids
+from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events, is_njsf_list
 from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
 from jobs.schedule.robots import RobotsChecker, RobotsDisallowedError, robots_url_for
@@ -609,6 +609,41 @@ class ReuseStoredIdsTest(unittest.TestCase):
 
 
 # DB を読まないよう、登録済みの大会は無いことにする
+class FindStoredNonTournamentsTest(unittest.TestCase):
+    def event(self, title: str, kind: str = "other", day: int = 17) -> ExtractedEvent:
+        starts_at = stored_schedule(title, day=day).starts_at
+        return sample_event(title=title, kind=kind, starts_at=starts_at)
+
+    def test_finds_rows_saved_before_classification(self) -> None:
+        stored = [
+            stored_schedule("ごぶりんず 大人塾", "lesson"),
+            stored_schedule("ごぶりんず大人塾", "other-day", day=18),
+            stored_schedule("なんばカップ", "cup"),
+        ]
+        events = [self.event("ごぶりんず大人塾"), self.event("なんばカップ", "tournament")]
+        self.assertEqual(["lesson"], find_stored_non_tournaments(events, stored))
+
+    def test_keeps_row_when_tournament_has_same_name(self) -> None:
+        events = [self.event("卓球フェス"), self.event("卓球フェス", "tournament")]
+        self.assertEqual([], find_stored_non_tournaments(events, [stored_schedule("卓球フェス")]))
+
+    @patch("jobs.schedule.service.save_source_page_cache")
+    @patch("jobs.schedule.service.hide_schedules")
+    @patch("jobs.schedule.service.load_stored_schedules")
+    @patch("jobs.schedule.service._extract_with_cache")
+    @patch("jobs.schedule.service.fetch_source")
+    def test_import_hides_stored_lesson(self, fetch, extract, load_stored, hide, _save_cache) -> None:
+        fetch.return_value = document()
+        extract.return_value = ([self.event("大人塾")], ANY, True)
+        load_stored.return_value = [stored_schedule("大人塾", "lesson")]
+
+        result = _import_source("https://example.com/events", robots=AllowAllRobots())
+
+        self.assertIsNone(result.error)
+        self.assertEqual(0, result.imported)
+        hide.assert_called_once_with("https://example.com/events", ["lesson"])
+
+
 @patch("jobs.schedule.service.load_stored_schedules", new=lambda _url: [])
 @patch("jobs.schedule.service.save_source_page_cache")
 @patch("jobs.schedule.service.save_schedule_records", return_value=1)

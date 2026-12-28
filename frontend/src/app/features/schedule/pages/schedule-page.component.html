@@ -21,34 +21,66 @@
       </header>
 
       <div class="match-list">
-        <a
-          class="schedule-card"
-          *ngFor="let match of group.matches"
-          [href]="match.source_url"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <time [attr.datetime]="match.starts_at">{{ formatTime(match.starts_at) }}</time>
+        <div class="schedule-item" *ngFor="let match of group.matches">
+          <a
+            class="schedule-card"
+            [href]="match.source_url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <time [attr.datetime]="match.starts_at">{{ formatTime(match.starts_at) }}</time>
 
-          <div class="match-info">
-            <h3>{{ match.title }}</h3>
-            <p *ngIf="match.competition">{{ match.competition }}</p>
-            <p class="venue" *ngIf="match.venue">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
-                <circle cx="12" cy="10" r="2.5"></circle>
-              </svg>
-              <span>{{ match.venue }}</span>
-            </p>
-          </div>
+            <div class="match-info">
+              <h3>{{ match.title }}</h3>
+              <p *ngIf="match.competition">{{ match.competition }}</p>
+              <p class="venue" *ngIf="match.venue">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
+                  <circle cx="12" cy="10" r="2.5"></circle>
+                </svg>
+                <span>{{ match.venue }}</span>
+              </p>
+            </div>
 
-          <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="m9 5 7 7-7 7"></path>
-          </svg>
-        </a>
+            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m9 5 7 7-7 7"></path>
+            </svg>
+          </a>
+          <button
+            type="button"
+            class="hide-button"
+            [disabled]="updatingId !== null"
+            [attr.aria-label]="match.title + 'を非表示にする'"
+            title="非表示にする"
+            (click)="setHidden(match, true)"
+          >
+            <ui-eye-off-icon [size]="17"></ui-eye-off-icon>
+          </button>
+        </div>
       </div>
     </section>
   </div>
+
+  <section class="hidden-schedules" *ngIf="!loading && hiddenMatches.length">
+    <button type="button" class="ui-button ui-button-sm" [attr.aria-expanded]="showHidden" (click)="showHidden = !showHidden">
+      非表示にした日程（{{ hiddenMatches.length }}件）を{{ showHidden ? '閉じる' : '見る' }}
+    </button>
+    <ul *ngIf="showHidden">
+      <li *ngFor="let match of hiddenMatches">
+        <div>
+          <strong>{{ match.title }}</strong>
+          <span>{{ formatDate(match.starts_at) }} {{ match.venue }}</span>
+        </div>
+        <button
+          type="button"
+          class="ui-button ui-button-sm"
+          [disabled]="updatingId !== null"
+          [attr.aria-label]="match.title + 'を表示に戻す'"
+          (click)="setHidden(match, false)"
+        >表示に戻す</button>
+      </li>
+    </ul>
+  </section>
 
   <ng-template #emptyState>
     <div class="empty-state" *ngIf="!loading">
