@@ -2,7 +2,6 @@ import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LucideAngularModule, Map as MapIcon } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
 import { ExternalLinkService } from '../../../core/services/external-link.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
@@ -33,12 +32,11 @@ interface ScheduleGroup {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, A11yModule, LucideAngularModule, ConfirmModalComponent, EyeOffIconComponent, SearchFilterBarComponent],
+  imports: [CommonModule, FormsModule, A11yModule, ConfirmModalComponent, EyeOffIconComponent, SearchFilterBarComponent],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
 export class SchedulePageComponent implements OnInit {
-  readonly MapIcon = MapIcon;
   matches: ScheduledMatch[] = [];
   hiddenMatches: ScheduledMatch[] = [];
   showHidden = false;
