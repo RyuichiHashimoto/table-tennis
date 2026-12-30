@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from unittest.mock import patch
 
 from jobs.schedule.details import MAX_DETAIL_PAGES, fill_from_details
@@ -16,9 +16,9 @@ def at(day: int, hour: int = 0) -> datetime:
     return datetime(2027, 2, day, hour, tzinfo=JST)
 
 
-def record(day: int = 7, hour: int = 0, venue: str = "", url: str = SOURCE + "a.pdf", title: str = "会長杯") -> ScheduleRecord:
+def record(day: int = 7, hour: int = 0, venue: str = "", url: str = SOURCE + "a.pdf", title: str = "会長杯", deadline: date | None = None) -> ScheduleRecord:
     return ScheduleRecord(
-        external_id=f"{day}-{title}", title=title, starts_at=at(day, hour), entry_deadline=None,
+        external_id=f"{day}-{title}", title=title, starts_at=at(day, hour), entry_deadline=deadline,
         venue=venue, competition="", source_url=url,
     )
 
@@ -62,6 +62,24 @@ class FillFromDetailsTest(unittest.TestCase):
         filled, _, _ = self.fill([record(venue="市民体育館")], [event()])
         self.assertEqual(("市民体育館", at(7, 9)), (filled[0].venue, filled[0].starts_at))
 
+    def test_fills_deadline(self) -> None:
+        early, late = date(2027, 1, 20), date(2027, 1, 27)
+        complete_but_deadline = record(hour=9, venue="総合体育館")
+        cases = (
+            (record(), [event(entry_deadline=late)], late),
+            (complete_but_deadline, [event(entry_deadline=late)], late),
+            # 一覧の締切日は変えない
+            (record(deadline=early), [event(entry_deadline=late)], early),
+            # 種目ごとに違うときは遅い日、開催日より後の日は使わない
+            (record(), [event(entry_deadline=late), event(entry_deadline=early)], late),
+            (record(), [event(entry_deadline=date(2027, 2, 8))], None),
+            # どの大会のものか決められないときは補わない
+            (record(title="市長杯"), [event(entry_deadline=late), event(title="別の大会", entry_deadline=early)], None),
+        )
+        for item, events, expected in cases:
+            with self.subTest(expected=expected, events=len(events)):
+                self.assertEqual(expected, self.fill([item], events)[0][0].entry_deadline)
+
     def test_ignores_other_dates_lessons_and_low_confidence(self) -> None:
         for other in (event(day=8), event(kind="other"), event(confidence=0.5)):
             filled, _, _ = self.fill([record()], [other])
@@ -92,7 +110,7 @@ class FillFromDetailsTest(unittest.TestCase):
 
     def test_reads_only_needed_pages(self) -> None:
         past = record().model_copy(update={"starts_at": datetime(2026, 12, 31, tzinfo=JST)})
-        for item in (record(hour=9, venue="体育館"), past, record(url=SOURCE + "#a"), record(url="https://drive.google.com/x")):
+        for item in (record(hour=9, venue="体育館", deadline=date(2027, 1, 20)), past, record(url=SOURCE + "#a"), record(url="https://drive.google.com/x")):
             self.fill([item])
             self.assertEqual([], self.read)
         for host in ("i2unet.com", "p4match.com"):
@@ -109,9 +127,10 @@ class FillFromDetailsTest(unittest.TestCase):
         self.assertFalse(recent & set(self.read))
 
     def test_failure_keeps_stored_values(self) -> None:
-        stored = StoredSchedule(external_id=record().external_id, title="会長杯", starts_at=at(7, 9), venue="総合体育館")
+        stored = StoredSchedule(external_id=record().external_id, title="会長杯", starts_at=at(7, 9), venue="総合体育館", entry_deadline=date(2027, 1, 20))
         filled, caches, errors = self.fill([record()], stored=[stored], error=RuntimeError("404"))
         self.assertEqual(("総合体育館", at(7, 9)), (filled[0].venue, filled[0].starts_at))
+        self.assertEqual(date(2027, 1, 20), filled[0].entry_deadline)
         self.assertEqual(([], [f"{SOURCE}a.pdf: 404"]), (caches, errors))
 
     def test_detail_instructions_replace_time_rule(self) -> None:

@@ -135,6 +135,7 @@ class StoredSchedule(BaseModel):
     title: str
     starts_at: datetime
     venue: str = ""
+    entry_deadline: date | None = None
 
 
 class PendingVenue(BaseModel):

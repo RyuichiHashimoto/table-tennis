@@ -364,6 +364,7 @@ def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
                 ScheduledMatch.title,
                 ScheduledMatch.starts_at,
                 ScheduledMatch.venue,
+                ScheduledMatch.entry_deadline,
             )
             .where(ScheduledMatch.provider_url == provider_url)
             .order_by(ScheduledMatch.id.asc())
