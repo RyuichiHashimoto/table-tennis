@@ -7,6 +7,7 @@ import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
+import { ScheduleSourceCategory, scheduleSourceCategory } from './schedule-source';
 import { venueMapUrl } from './venue-map-url';
 
 interface ScheduledMatch {
@@ -18,10 +19,12 @@ interface ScheduledMatch {
   city: string;
   competition: string;
   source_url: string;
+  /** 収集元のページ */
+  provider_url: string;
   fetched_at: string;
 }
 
-type ScheduleFilter = 'all' | 'singles' | 'doubles' | 'team';
+type ScheduleFilter = 'all' | ScheduleSourceCategory;
 
 interface ScheduleGroup {
   key: string;
@@ -50,9 +53,9 @@ export class SchedulePageComponent implements OnInit {
 
   readonly filterOptions: ReadonlyArray<{ label: string; value: ScheduleFilter }> = [
     { label: 'すべて', value: 'all' },
-    { label: 'シングル', value: 'singles' },
-    { label: 'ダブルス', value: 'doubles' },
-    { label: '団体', value: 'team' },
+    { label: 'i2unet', value: 'i2unet' },
+    { label: 'P4match', value: 'p4match' },
+    { label: '協会・連盟', value: 'association' },
   ];
 
   constructor(readonly externalLink: ExternalLinkService) {}
@@ -61,7 +64,7 @@ export class SchedulePageComponent implements OnInit {
     const query = this.normalize(this.searchQuery);
     const filtered = this.matches.filter((match) => {
       const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue} ${match.prefecture}${match.city}`);
-      return (!query || searchable.includes(query)) && this.matchesFilter(searchable);
+      return (!query || searchable.includes(query)) && this.matchesFilter(match);
     });
 
     const groups = new Map<string, ScheduledMatch[]>();
@@ -147,13 +150,8 @@ export class SchedulePageComponent implements OnInit {
     return `${part('month')}月${part('day')}日（${part('weekday')}）`;
   }
 
-  private matchesFilter(searchable: string): boolean {
-    switch (this.activeFilter) {
-      case 'singles': return searchable.includes('シングル');
-      case 'doubles': return searchable.includes('ダブル');
-      case 'team': return searchable.includes('団体');
-      default: return true;
-    }
+  private matchesFilter(match: ScheduledMatch): boolean {
+    return this.activeFilter === 'all' || scheduleSourceCategory(match.provider_url) === this.activeFilter;
   }
 
   private normalize(value: string): string {

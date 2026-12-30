@@ -27,7 +27,7 @@ flowchart LR
 - 読み出しは `GET /schedule`。`starts_at` の昇順で返す。
   申込締切日（`entry_deadline`）を過ぎた大会は除く。締切日が不明な大会は、開催開始日を過ぎたら除く。
   どちらも日本時間で判定し、当日は表示する。除いた大会も DB には残る。
-  `hidden` が true の大会も除く。`GET /schedule?hidden=true` なら、非表示にした大会だけを返す。
+  `hidden` が true の大会と、参照サイトが無効・未登録の大会も除く。`GET /schedule?hidden=true` なら、非表示にした大会だけを返す。
 
 ### 主なカラムの意味
 
@@ -68,7 +68,7 @@ flowchart LR
 | `last_imported` | `ok` のときに `scheduled_matches` に保存した件数 |
 
 - 版 0004 で作った。初期値として、2026-12 時点の収集元 6 件を登録する（版のファイルに直接書いている。環境変数 `SCHEDULE_SOURCE_URLS` は廃止）。
-- 参照サイトを削除しても、その参照サイトから取得済みの `scheduled_matches` の行は消えない。
+- 参照サイトを無効にする・削除すると、取得済みの大会は日程画面に出なくなる。`scheduled_matches` の行は残るので、同じ URL を有効にすれば再び出る。
 
 ## テーブル: `schedule_fetch_requests`
 
