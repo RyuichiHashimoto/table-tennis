@@ -176,14 +176,19 @@ def _import_source(
         if cache is not None and events:
             stored = load_stored_schedules(source_url)
             records = reuse_stored_ids(records, stored)
+            listed_ids = {record.external_id for record in records}
             records, detail_caches, detail_errors = fill_from_details(
                 source_url, records, stored, read_detail, load_source_page_cache
             )
+            # リンク先の要項で、参加者が限られると分かった大会
+            restricted_ids = listed_ids - {record.external_id for record in records}
+            skipped += len(restricted_ids)
             non_tournament_ids = find_stored_non_tournaments(events, stored)
+            non_tournament_ids += [item.external_id for item in stored if item.external_id in restricted_ids]
         records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
         _save_ikeda_venues(source_url, records, known_venues)
-        # 以前に大会として登録した講習会などを、日程画面に出さないようにする
+        # 以前に大会として登録した講習会や、参加者が限られる大会を、日程画面に出さないようにする
         if non_tournament_ids:
             hide_schedules(source_url, non_tournament_ids)
         # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
@@ -287,7 +292,7 @@ def _normalize_events(
     skipped = 0
 
     for event in events:
-        # 講習会・練習会など、大会以外は日程に載せない
+        # 講習会・練習会などの大会以外と、参加者が市内在住者などに限られる大会は日程に載せない
         if event.kind != "tournament":
             skipped += 1
             continue

@@ -67,6 +67,18 @@ class FillFromDetailsTest(unittest.TestCase):
             filled, _, _ = self.fill([record()], [other])
             self.assertEqual([record()], filled)
 
+    def test_drops_event_restricted_in_detail(self) -> None:
+        restricted = event(kind="restricted")
+        self.assertEqual([], self.fill([record()], [restricted])[0])
+        # 参加できる部門がある・別の大会・確信度が低いときは残す
+        for events in (
+            [restricted, event()],
+            [event(kind="restricted", title="市民大会")],
+            [event(kind="restricted", day=8)],
+            [event(kind="restricted", confidence=0.5)],
+        ):
+            self.assertEqual(1, len(self.fill([record()], events)[0]))
+
     def test_same_day_events(self) -> None:
         other = event(title="別の大会", venue="別の体育館", hour=8)
         filled, _, _ = self.fill([record()], [other, event()])
@@ -121,7 +133,7 @@ class AllowAllRobots:
 @patch("jobs.schedule.service.load_source_page_cache", return_value=None)
 @patch("jobs.schedule.service.fetch_source")
 class ImportWithDetailsTest(unittest.TestCase):
-    def run_import(self, fetch, extract, detail_type: str = "application/pdf"):
+    def run_import(self, fetch, extract, detail_type: str = "application/pdf", detail_kind: str = "tournament"):
         start = (datetime.now(JST) + timedelta(days=30)).replace(hour=0, minute=0, second=0, microsecond=0)
         url = SOURCE + "a.pdf"
 
@@ -137,7 +149,7 @@ class ImportWithDetailsTest(unittest.TestCase):
         extract.side_effect = lambda document, **_kwargs: [
             event(venue="", starts_at=start, detail_url=url)
             if document.source_url == SOURCE
-            else event(starts_at=start + timedelta(hours=9))
+            else event(starts_at=start + timedelta(hours=9), kind=detail_kind)
         ]
         return _import_source(SOURCE, robots=AllowAllRobots()), start
 
@@ -148,6 +160,15 @@ class ImportWithDetailsTest(unittest.TestCase):
         self.assertEqual(("総合体育館", start + timedelta(hours=9)), (saved.venue, saved.starts_at))
         self.assertEqual([SOURCE, SOURCE + "a.pdf"], [call.args[0].url for call in save_cache.call_args_list])
         self.assertEqual(["example.com"], fetch.call_args.kwargs["allowed_domains"])
+
+    def test_hides_stored_event_restricted_in_detail(self, fetch, _load, extract, save, _cache, load_stored, _sleep) -> None:
+        start = (datetime.now(JST) + timedelta(days=30)).replace(hour=0, minute=0, second=0, microsecond=0)
+        load_stored.return_value = [StoredSchedule(external_id="old", title="第12回会長杯", starts_at=start)]
+        with patch("jobs.schedule.service.hide_schedules") as hide:
+            result, _ = self.run_import(fetch, extract, detail_kind="restricted")
+        hide.assert_called_once_with(SOURCE, ["old"])
+        save.assert_not_called()
+        self.assertEqual((None, 0, 1), (result.error, result.imported, result.skipped))
 
     def test_unsupported_file_is_reported_but_event_is_saved(self, fetch, _load, extract, save, save_cache, *_mocks) -> None:
         result, _ = self.run_import(fetch, extract, "application/vnd.ms-excel")

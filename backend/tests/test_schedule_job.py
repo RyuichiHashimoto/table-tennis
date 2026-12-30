@@ -520,6 +520,13 @@ class ScheduleServiceTest(unittest.TestCase):
         self.assertEqual(["テスト大会"], [record.title for record in records])
         self.assertEqual(1, skipped)
 
+    def test_normalization_skips_restricted_tournaments(self) -> None:
+        records, skipped = _normalize_events(
+            document(),
+            [sample_event(), sample_event(title="市民大会", kind="restricted")],
+        )
+        self.assertEqual((["テスト大会"], 1), ([record.title for record in records], skipped))
+
     def test_deadline_after_start_date_is_treated_as_unknown(self) -> None:
         # 日本時間では 1/3 0:00 開始
         event = sample_event(starts_at=datetime(2027, 1, 2, 15, 0, tzinfo=timezone.utc))
