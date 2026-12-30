@@ -24,6 +24,7 @@ CHUNK_OVERLAP_CHARS = 1_000
 SCHEMA_NAME = "table_tennis_schedule"
 EXTRACTOR_VERSION_LENGTH = 16
 
+_UNKNOWN_TIME_RULE = "開始時刻が書かれていない場合は、その日の00:00:00+09:00としてください。"
 EXTRACTION_INSTRUCTIONS = (
     "あなたは卓球大会の公式情報から開催予定を抽出する担当者です。"
     "入力に明記された情報だけを使用し、推測や一般知識で補完しないでください。"
@@ -33,7 +34,7 @@ EXTRACTION_INSTRUCTIONS = (
     "kindには、参加者が試合をして勝敗や順位を競う大会・リーグ戦・交流試合ならtournamentを入れてください。"
     "講習会・練習会・教室・レッスン・体験会など、指導や練習が目的の催しはotherとしてください。"
     "名前に大会と書かれていなくても、種目や試合形式の記載から判断し、迷う場合はtournamentとしてください。"
-    "開始時刻が書かれていない場合は、その日の00:00:00+09:00としてください。"
+    f"{_UNKNOWN_TIME_RULE}"
     "開催日が不明な項目はeventsへ含めないでください。"
     "複数日にわたる大会は1件とし、starts_atは初日としてください。"
     "entry_deadlineには参加申込の締切日をYYYY-MM-DDで入れ、締切日が書かれていない場合はnullとしてください。"
@@ -41,6 +42,18 @@ EXTRACTION_INSTRUCTIONS = (
     "申込の開始日、開催日、組合せ会議の日を締切日として扱わないでください。"
     "中止・延期はstatusで区別し、根拠となる短い原文をevidenceへ入れてください。"
     "detail_urlは入力中に存在するURLだけを使用してください。"
+)
+# 大会ごとの要項など、一覧からのリンク先を読むときの指示
+DETAIL_INSTRUCTIONS = EXTRACTION_INSTRUCTIONS.replace(
+    _UNKNOWN_TIME_RULE,
+    "starts_atの時刻は、大会全体の試合開始時刻としてください。"
+    "大会全体の試合開始時刻が書かれていない場合（一部の種目の開始時刻だけが書かれている場合を含む）は、"
+    "その日の最も早い受付開始時刻としてください。"
+    "どちらも書かれていない場合は、その日の00:00:00+09:00としてください。",
+) + (
+    "同じ日の1つの大会は、種目ごとに分けず1件としてください。"
+    "PDFから取り出した文字は順序が入れ替わり、見出しと内容が離れていることがあります。"
+    "venueには会場の名前だけを入れ、電話番号・申込先・問合せ先は入れないでください。"
 )
 
 
@@ -55,6 +68,7 @@ def extract_schedule(
     model: str | None = None,
     timeout_sec: int = DEFAULT_TIMEOUT_SEC,
     chunk_chars: int = DEFAULT_CHUNK_CHARS,
+    instructions: str = EXTRACTION_INSTRUCTIONS,
 ) -> list[ExtractedEvent]:
     """文書を分割してLLMへ渡し、抽出した大会情報を返す。"""
     key = api_key or os.getenv("OPENAI_API_KEY")
@@ -64,7 +78,7 @@ def extract_schedule(
 
     events: list[ExtractedEvent] = []
     for chunk in _split_text(document.text, chunk_chars):
-        payload = _build_payload(document, chunk, selected_model)
+        payload = _build_payload(document, chunk, selected_model, instructions)
         response = _post_json(OPENAI_RESPONSES_URL, payload, key, timeout_sec)
         events.extend(_parse_response(response).events)
     return events
@@ -75,7 +89,11 @@ def resolve_extraction_model(model: str | None = None) -> str:
     return model or os.getenv("OPENAI_MODEL") or DEFAULT_MODEL
 
 
-def extractor_version(model: str | None = None, chunk_chars: int = DEFAULT_CHUNK_CHARS) -> str:
+def extractor_version(
+    model: str | None = None,
+    chunk_chars: int = DEFAULT_CHUNK_CHARS,
+    instructions: str = EXTRACTION_INSTRUCTIONS,
+) -> str:
     """抽出結果を左右する設定から版の値を作る。
 
     モデル・指示・出力形式・分割サイズのどれかが変わると値が変わり、
@@ -84,7 +102,7 @@ def extractor_version(model: str | None = None, chunk_chars: int = DEFAULT_CHUNK
     material = json.dumps(
         {
             "model": resolve_extraction_model(model),
-            "instructions": EXTRACTION_INSTRUCTIONS,
+            "instructions": instructions,
             "schema": ExtractedSchedule.model_json_schema(),
             "chunk_chars": chunk_chars,
             "overlap": CHUNK_OVERLAP_CHARS,
@@ -95,12 +113,14 @@ def extractor_version(model: str | None = None, chunk_chars: int = DEFAULT_CHUNK
     return hashlib.sha256(material.encode("utf-8")).hexdigest()[:EXTRACTOR_VERSION_LENGTH]
 
 
-def _build_payload(document: SourceDocument, content: str, model: str) -> dict[str, Any]:
+def _build_payload(
+    document: SourceDocument, content: str, model: str, instructions: str = EXTRACTION_INSTRUCTIONS
+) -> dict[str, Any]:
     today = datetime.now(ZoneInfo("Asia/Tokyo")).date().isoformat()
     schema = ExtractedSchedule.model_json_schema()
     return {
         "model": model,
-        "instructions": EXTRACTION_INSTRUCTIONS,
+        "instructions": instructions,
         "input": [
             {
                 "role": "user",

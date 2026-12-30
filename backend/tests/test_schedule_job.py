@@ -8,7 +8,13 @@ from pydantic import ValidationError
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
-from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
+from jobs.schedule.extractor import (
+    EXTRACTION_INSTRUCTIONS,
+    _build_payload,
+    _parse_response,
+    _split_text,
+    extractor_version,
+)
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events, is_njsf_list
 from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
@@ -689,7 +695,7 @@ class SourcePageCacheTest(unittest.TestCase):
 
         result = _import_source(source.source_url, robots=AllowAllRobots())
 
-        extract.assert_called_once_with(source)
+        extract.assert_called_once_with(source, instructions=EXTRACTION_INSTRUCTIONS)
         self.assertFalse(result.llm_skipped)
         saved = save_cache.call_args.args[0]
         self.assertEqual(hash_document_text("新しい大会情報"), saved.content_hash)

@@ -302,10 +302,15 @@ def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
 
 
 def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
-    """収集元の登録済みの大会について、同じ大会かどうかの判定に使う項目を返す。"""
+    """収集元の登録済みの大会について、同じ大会かどうかの判定と、値の引き継ぎに使う項目を返す。"""
     with Session(get_engine()) as session:
         statement = (
-            select(ScheduledMatch.external_id, ScheduledMatch.title, ScheduledMatch.starts_at)
+            select(
+                ScheduledMatch.external_id,
+                ScheduledMatch.title,
+                ScheduledMatch.starts_at,
+                ScheduledMatch.venue,
+            )
             .where(ScheduledMatch.provider_url == provider_url)
             .order_by(ScheduledMatch.id.asc())
         )

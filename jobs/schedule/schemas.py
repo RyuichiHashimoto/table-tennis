@@ -116,13 +116,14 @@ class ScheduleRecord(BaseModel):
 
 
 class StoredSchedule(BaseModel):
-    """登録済みの大会のうち、同じ大会かどうかの判定に使う項目。"""
+    """登録済みの大会のうち、同じ大会かどうかの判定と、値の引き継ぎに使う項目。"""
 
     model_config = ConfigDict(extra="forbid")
 
     external_id: str
     title: str
     starts_at: datetime
+    venue: str = ""
 
 
 class SourceImportResult(BaseModel):
