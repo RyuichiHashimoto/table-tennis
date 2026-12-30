@@ -53,9 +53,9 @@ export class SchedulePageComponent implements OnInit {
 
   readonly filterOptions: ReadonlyArray<{ label: string; value: ScheduleFilter }> = [
     { label: 'すべて', value: 'all' },
-    { label: 'i2unet', value: 'i2unet' },
-    { label: 'P4match', value: 'p4match' },
     { label: '協会・連盟', value: 'association' },
+    { label: 'P4match', value: 'p4match' },
+    { label: 'i2u', value: 'i2unet' },
   ];
 
   constructor(readonly externalLink: ExternalLinkService) {}
