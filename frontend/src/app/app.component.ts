@@ -1,10 +1,12 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ChartNoAxesColumn, ClipboardList, LucideAngularModule } from 'lucide-angular';
 import { NavigationMenuComponent } from './core/components/navigation-menu/navigation-menu.component';
+import { ExternalLinkService } from './core/services/external-link.service';
 import { ThemeService } from './core/services/theme.service';
-import { ExternalLinkConfirmComponent } from './shared/ui/external-link/external-link-confirm/external-link-confirm.component';
+import { ConfirmModalComponent } from './shared/ui/modal/confirm-modal/confirm-modal.component';
 
 @Component({
   selector: 'app-root',
@@ -16,7 +18,8 @@ import { ExternalLinkConfirmComponent } from './shared/ui/external-link/external
     RouterLinkActive,
     LucideAngularModule,
     NavigationMenuComponent,
-    ExternalLinkConfirmComponent,
+    A11yModule,
+    ConfirmModalComponent,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
@@ -25,7 +28,10 @@ export class AppComponent implements OnInit {
   readonly MatchIcon = ClipboardList;
   readonly DashboardIcon = ChartNoAxesColumn;
 
-  constructor(private readonly themeService: ThemeService) {}
+  constructor(
+    private readonly themeService: ThemeService,
+    readonly externalLink: ExternalLinkService,
+  ) {}
 
   ngOnInit(): void {
     this.themeService.init();

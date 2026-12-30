@@ -3,7 +3,7 @@ import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LucideAngularModule, Map as MapIcon } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
-import { ExternalLinkDirective } from '../../../shared/ui/external-link/external-link.directive';
+import { ExternalLinkService } from '../../../core/services/external-link.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
 import { venueMapUrl } from './venue-map-url';
@@ -31,7 +31,7 @@ interface ScheduleGroup {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, ExternalLinkDirective, EyeOffIconComponent, SearchFilterBarComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, EyeOffIconComponent, SearchFilterBarComponent],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
@@ -54,6 +54,8 @@ export class SchedulePageComponent implements OnInit {
     { label: '団体', value: 'team' },
   ];
 
+  constructor(readonly externalLink: ExternalLinkService) {}
+
   get groupedMatches(): ScheduleGroup[] {
     const query = this.normalize(this.searchQuery);
     const filtered = this.matches.filter((match) => {
@@ -75,6 +77,9 @@ export class SchedulePageComponent implements OnInit {
       matches,
     }));
   }
+
+  /** 画面の更新のたびに一覧を作り直して、フォーカスが外れるのを防ぐ。 */
+  trackByKey(_index: number, group: ScheduleGroup): string { return group.key; }
 
   async ngOnInit(): Promise<void> { await this.load(); }
 

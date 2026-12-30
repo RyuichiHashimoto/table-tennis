@@ -6,11 +6,20 @@ export interface ExternalLinkRequest {
 }
 
 const ALLOWED_PROTOCOLS: ReadonlyArray<string> = ['http:', 'https:'];
+const MIDDLE_BUTTON = 1;
 
-/** 外部サイトを開く前の確認を受け付ける。確認画面は AppComponent に1つだけ置く。 */
+/** 外部サイトを開く前の確認を受け付ける。確認画面には、AppComponent に置いた既存の app-confirm-modal を使う。 */
 @Injectable({ providedIn: 'root' })
 export class ExternalLinkService {
   pending: ExternalLinkRequest | null = null;
+
+  /** リンクの click / auxclick から呼ぶ。そのまま開くのを止めて、確認画面を出す。 */
+  onLinkClick(event: MouseEvent, siteLabel = ''): void {
+    // auxclick は右クリックでも起きるので、中央ボタンだけを扱う
+    if (event.type === 'auxclick' && event.button !== MIDDLE_BUTTON) return;
+    event.preventDefault();
+    this.request((event.currentTarget as HTMLAnchorElement).href, siteLabel);
+  }
 
   /** 確認画面を出す。siteLabel を省くと「外部サイト（ドメイン）」と表示する。 */
   request(url: string, siteLabel = ''): void {
