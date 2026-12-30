@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { runtimeConfig } from '../../../core/config/runtime-config';
-import { Match, PointInsertion, PointMoveHistory, Rally, RallyResultTag, RallySegment, RallyTagDefinition, ScoringPatternSlice, Segment, Summary, TagPhase, TagPlayerSide, TagShotType, VideoPlaylist, VideoPlaylistInput } from '../models/models';
+import { Match, PlaylistVideo, PointInsertion, PointMoveHistory, Rally, RallyResultTag, RallySegment, RallyTagDefinition, ScoringPatternSlice, Segment, Summary, TagPhase, TagPlayerSide, TagShotType, VideoPlaylist, VideoPlaylistInput } from '../models/models';
 
 export interface MatchVideoState {
   youtubeUrl: string;
@@ -81,6 +81,13 @@ export class AppStateService {
       body: JSON.stringify({ url: input.url, title: input.title ?? '', held_on: input.heldOn ?? null }),
     });
     return this.mapVideoPlaylist(row);
+  }
+
+  /** 動画の一覧を YouTube から取り直す。 */
+  async refreshVideoPlaylist(id: number): Promise<VideoPlaylist> {
+    return this.mapVideoPlaylist(
+      await this.requestJson<Record<string, unknown>>(`/video-playlists/${id}/refresh`, { method: 'POST' }),
+    );
   }
 
   async deleteVideoPlaylist(id: number): Promise<void> {
@@ -589,6 +596,15 @@ export class AppStateService {
       title: String(row['title']),
       heldOn: this.optionalString(row['held_on']),
       thumbnailUrl: this.optionalString(row['thumbnail_url']),
+      videos: Array.isArray(row['videos']) ? row['videos'].map((video) => this.mapPlaylistVideo(video)) : undefined,
+    };
+  }
+
+  private mapPlaylistVideo(row: Record<string, unknown>): PlaylistVideo {
+    return {
+      videoId: String(row['video_id']),
+      title: String(row['title']),
+      durationSec: row['duration_sec'] === null ? undefined : Number(row['duration_sec']),
     };
   }
 

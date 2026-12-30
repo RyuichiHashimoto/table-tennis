@@ -1,30 +1,33 @@
 import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
-import { Component, HostListener, OnInit } from '@angular/core';
-import { CirclePlay, Ellipsis, LucideAngularModule, Plus } from 'lucide-angular';
-import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/external-link.service';
+import { Component, OnInit } from '@angular/core';
+import { LucideAngularModule, Plus } from 'lucide-angular';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
+import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
 import { VideoPlaylist, VideoPlaylistInput } from '../../table-tennis/models/models';
 import { AppStateService } from '../../table-tennis/services/app-state.service';
+import { PlaylistCardComponent } from '../components/playlist-card/playlist-card.component';
 import { PlaylistFormModalComponent } from '../components/playlist-form-modal/playlist-form-modal.component';
+import { PlaylistSearchResult, searchPlaylists } from '../playlist-search';
 
 /** 大会ごとの YouTube の再生リストを並べるページ。 */
 @Component({
   selector: 'app-videos-page',
   standalone: true,
-  imports: [CommonModule, A11yModule, LucideAngularModule, ConfirmModalComponent, PlaylistFormModalComponent],
+  imports: [CommonModule, A11yModule, LucideAngularModule, ConfirmModalComponent, SearchFilterBarComponent, PlaylistCardComponent, PlaylistFormModalComponent],
   templateUrl: './videos-page.component.html',
   styleUrl: './videos-page.component.css',
 })
 export class VideosPageComponent implements OnInit {
-  readonly PlayIcon = CirclePlay;
-  readonly MenuIcon = Ellipsis;
   readonly PlusIcon = Plus;
 
   playlists: VideoPlaylist[] = [];
   loading = true;
   loadError = '';
-  openMenuId: number | null = null;
+  refreshError = '';
+  query = '';
+  results: PlaylistSearchResult[] = [];
+  readonly refreshingIds = new Set<number>();
   formOpen = false;
   editing: VideoPlaylist | null = null;
   saving = false;
@@ -33,26 +36,33 @@ export class VideosPageComponent implements OnInit {
   deleting = false;
   deleteError = '';
 
-  constructor(private readonly appState: AppStateService, readonly externalLink: ExternalLinkService) {}
+  constructor(private readonly appState: AppStateService) {}
 
   async ngOnInit(): Promise<void> {
     await this.load();
   }
 
-  @HostListener('document:click')
-  @HostListener('document:keydown.escape')
-  closeMenu(): void {
-    this.openMenuId = null;
+  search(query: string): void {
+    this.query = query;
+    this.results = searchPlaylists(this.playlists, query);
   }
 
-  toggleMenu(event: Event, playlist: VideoPlaylist): void {
-    // document まで届くと、開いた直後に閉じてしまう
-    event.stopPropagation();
-    this.openMenuId = this.openMenuId === playlist.id ? null : playlist.id;
+  trackById(_index: number, result: PlaylistSearchResult): number {
+    return result.playlist.id;
   }
 
-  linkPrompt(playlist: VideoPlaylist): ExternalLinkPrompt {
-    return { title: 'YouTubeを開く？', message: playlist.title };
+  async refresh(playlist: VideoPlaylist): Promise<void> {
+    if (this.refreshingIds.has(playlist.id)) return;
+    this.refreshingIds.add(playlist.id);
+    this.refreshError = '';
+    try {
+      const updated = await this.appState.refreshVideoPlaylist(playlist.id);
+      this.showPlaylists(this.playlists.map((item) => (item.id === updated.id ? updated : item)));
+    } catch {
+      this.refreshError = `「${playlist.title}」の動画を更新できませんでした。時間をおいて再度お試しください。`;
+    } finally {
+      this.refreshingIds.delete(playlist.id);
+    }
   }
 
   openForm(playlist: VideoPlaylist | null): void {
@@ -102,12 +112,17 @@ export class VideosPageComponent implements OnInit {
   private async load(): Promise<void> {
     this.loadError = '';
     try {
-      this.playlists = await this.appState.loadVideoPlaylists();
+      this.showPlaylists(await this.appState.loadVideoPlaylists());
     } catch {
       this.loadError = '大会動画の一覧を読み込めませんでした。時間をおいて再度お試しください。';
     } finally {
       this.loading = false;
     }
+  }
+
+  private showPlaylists(playlists: VideoPlaylist[]): void {
+    this.playlists = playlists;
+    this.search(this.query);
   }
 
   private saveErrorMessage(error: unknown): string {

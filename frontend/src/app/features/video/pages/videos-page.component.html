@@ -5,49 +5,29 @@
   <p *ngIf="loading" class="empty-state">大会動画を読み込んでいます…</p>
   <p *ngIf="!loading && !loadError && !playlists.length" class="empty-state">＋から大会動画を追加してください。</p>
 
-  <ul class="playlist-list" *ngIf="playlists.length">
-    <li class="playlist-card" *ngFor="let playlist of playlists">
-      <a
-        class="playlist-link"
-        [href]="playlist.url"
-        (click)="externalLink.onLinkClick($event, linkPrompt(playlist))"
-        (auxclick)="externalLink.onLinkClick($event, linkPrompt(playlist))"
-        target="_blank"
-        rel="noopener noreferrer"
-        [attr.aria-label]="playlist.title + 'の動画をYouTubeで見る'"
-      >
-        <span class="playlist-thumbnail" aria-hidden="true">
-          <img
-            *ngIf="playlist.thumbnailUrl; else playIcon"
-            [src]="playlist.thumbnailUrl"
-            alt=""
-            loading="lazy"
-            referrerpolicy="no-referrer"
-            (error)="playlist.thumbnailUrl = undefined"
-          />
-          <ng-template #playIcon><lucide-icon [img]="PlayIcon" [size]="30" [strokeWidth]="1.8"></lucide-icon></ng-template>
-        </span>
-        <span class="playlist-info">
-          <strong>{{ playlist.title }}</strong>
-          <time *ngIf="playlist.heldOn" [attr.datetime]="playlist.heldOn">{{ playlist.heldOn | date: 'yyyy/MM/dd' }}</time>
-        </span>
-      </a>
+  <ng-container *ngIf="playlists.length">
+    <ui-search-filter-bar
+      [query]="query"
+      (queryChange)="search($event)"
+      placeholder="選手名・大会名で検索"
+      searchLabel="選手名または大会名で検索"
+      [toggleable]="false"
+    ></ui-search-filter-bar>
+    <p *ngIf="refreshError" class="load-error" role="alert">{{ refreshError }}</p>
+    <p *ngIf="!results.length" class="empty-state">一致する動画はありません。</p>
+  </ng-container>
 
-      <div class="playlist-menu">
-        <button
-          type="button"
-          class="menu-button"
-          [attr.aria-label]="playlist.title + 'の操作'"
-          [attr.aria-expanded]="openMenuId === playlist.id"
-          (click)="toggleMenu($event, playlist)"
-        >
-          <lucide-icon [img]="MenuIcon" [size]="20" aria-hidden="true"></lucide-icon>
-        </button>
-        <div class="menu-items" *ngIf="openMenuId === playlist.id">
-          <button type="button" (click)="openForm(playlist)">編集</button>
-          <button type="button" class="danger" (click)="askDelete(playlist)">削除</button>
-        </div>
-      </div>
+  <ul class="playlist-list" *ngIf="results.length">
+    <li *ngFor="let result of results; trackBy: trackById">
+      <app-playlist-card
+        [playlist]="result.playlist"
+        [videos]="result.videos"
+        [filtered]="result.filtered"
+        [refreshing]="refreshingIds.has(result.playlist.id)"
+        (refreshRequested)="refresh(result.playlist)"
+        (editRequested)="openForm(result.playlist)"
+        (deleteRequested)="askDelete(result.playlist)"
+      ></app-playlist-card>
     </li>
   </ul>
 

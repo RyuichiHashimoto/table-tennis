@@ -32,6 +32,7 @@ backend は起動の前に `python -m table_tennis_backend.common.migrate` を�
 | 0007 | `schedule_fetch_requests`（画面からのデータ読み込みの受付履歴） |
 | 0008 | `scheduled_matches.prefecture`（収集元に書かれた都道府県）と `schedule_venues`（調べた会場の所在地） |
 | 0009 | `video_playlists`（動画ページに並べる YouTube の再生リスト） |
+| 0010 | `video_playlists.videos`（再生リストに入っている動画の一覧） |
 
 ## 新しい版を作る
 

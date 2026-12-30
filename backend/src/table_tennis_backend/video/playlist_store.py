@@ -4,6 +4,7 @@ from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Date, DateTime, Integer, Text, func
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -27,6 +28,8 @@ class VideoPlaylist(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     held_on: Mapped[date | None] = mapped_column(Date)
     thumbnail_url: Mapped[str | None] = mapped_column(Text)
+    # 動画の video_id・title・duration_sec の並び。まだ取得できていなければ NULL
+    videos: Mapped[list[dict[str, Any]] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
@@ -41,28 +44,59 @@ def fetch_playlists() -> list[dict[str, Any]]:
         return [_to_dict(playlist) for playlist in playlists]
 
 
-def create_playlist(*, url: str, title: str, held_on: date | None, thumbnail_url: str | None) -> dict[str, Any]:
+def create_playlist(
+    *, url: str, title: str, held_on: date | None, thumbnail_url: str | None, videos: list[dict[str, Any]] | None
+) -> dict[str, Any]:
     """再生リストを登録する。"""
     with Session(get_engine()) as session:
-        playlist = VideoPlaylist(url=url, title=title, held_on=held_on, thumbnail_url=thumbnail_url)
+        playlist = VideoPlaylist(url=url, title=title, held_on=held_on, thumbnail_url=thumbnail_url, videos=videos)
         session.add(playlist)
         _commit(session)
         return _to_dict(playlist)
 
 
 def update_playlist(
-    playlist_id: int, *, url: str, title: str, held_on: date | None, thumbnail_url: str | None
+    playlist_id: int,
+    *,
+    url: str,
+    title: str,
+    held_on: date | None,
+    thumbnail_url: str | None,
+    videos: list[dict[str, Any]] | None,
 ) -> dict[str, Any] | None:
-    """再生リストを書き換える。無ければ None。"""
+    """再生リストを書き換える。無ければ None。
+
+    videos が None（取得の失敗）で URL が同じなら、保存済みの動画の一覧を残す。
+    """
     with Session(get_engine()) as session:
         playlist = session.get(VideoPlaylist, playlist_id)
         if playlist is None:
             return None
+        if videos is not None or playlist.url != url:
+            playlist.videos = videos
         playlist.url = url
         playlist.title = title
         playlist.held_on = held_on
         playlist.thumbnail_url = thumbnail_url
         _commit(session)
+        return _to_dict(playlist)
+
+
+def fetch_playlist_url(playlist_id: int) -> str | None:
+    """再生リストの URL を返す。無ければ None。"""
+    with Session(get_engine()) as session:
+        playlist = session.get(VideoPlaylist, playlist_id)
+        return playlist.url if playlist else None
+
+
+def update_playlist_videos(playlist_id: int, videos: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """動画の一覧だけを書き換える。無ければ None。"""
+    with Session(get_engine()) as session:
+        playlist = session.get(VideoPlaylist, playlist_id)
+        if playlist is None:
+            return None
+        playlist.videos = videos
+        session.commit()
         return _to_dict(playlist)
 
 
@@ -93,4 +127,5 @@ def _to_dict(playlist: VideoPlaylist) -> dict[str, Any]:
         "title": playlist.title,
         "held_on": playlist.held_on.isoformat() if playlist.held_on else None,
         "thumbnail_url": playlist.thumbnail_url,
+        "videos": playlist.videos,
     }

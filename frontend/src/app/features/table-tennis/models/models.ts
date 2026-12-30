@@ -106,6 +106,14 @@ export interface VideoPlaylist {
   /** 日付（yyyy-MM-dd）。初期値は最初の動画の公開日 */
   heldOn?: string;
   thumbnailUrl?: string;
+  /** 入っている動画。まだ取得できていなければ undefined */
+  videos?: PlaylistVideo[];
+}
+
+export interface PlaylistVideo {
+  videoId: string;
+  title: string;
+  durationSec?: number;
 }
 
 /** title と heldOn を省くと、YouTube の情報を使う */

@@ -21,127 +21,17 @@
   font-weight: 700;
 }
 
+ui-search-filter-bar {
+  display: block;
+  margin-bottom: 14px;
+}
+
 .playlist-list {
   display: grid;
   gap: 12px;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.playlist-card {
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  border: 1px solid var(--border-strong);
-  border-radius: 12px;
-  background: var(--bg-card);
-}
-
-.playlist-card:hover,
-.playlist-card:focus-within {
-  border-color: var(--primary-deep);
-}
-
-.playlist-link {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 12px 0 12px 12px;
-  border-radius: 12px;
-  color: inherit;
-  text-decoration: none;
-}
-
-.playlist-thumbnail {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 8px;
-  background: var(--bg-highlight);
-  color: var(--primary-deep);
-}
-
-/* YouTube の画像は 4:3 で上下に黒帯があるため、16:9 に切り抜く */
-.playlist-thumbnail img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  min-height: 0;
-  object-fit: cover;
-}
-
-.playlist-info {
-  display: grid;
-  gap: 4px;
-}
-
-.playlist-info strong {
-  color: var(--text-strong);
-  font-size: var(--font-size-body-lg);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.playlist-info time {
-  color: var(--text-sub);
-  font-size: var(--font-size-label);
-}
-
-.playlist-menu {
-  position: relative;
-}
-
-.menu-button {
-  display: grid;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  border: 0;
-  border-radius: 8px;
-  padding: 0;
-  background: transparent;
-  color: var(--text-sub);
-  cursor: pointer;
-}
-
-.menu-items {
-  position: absolute;
-  top: 40px;
-  right: 6px;
-  z-index: 10;
-  display: grid;
-  min-width: 112px;
-  overflow: hidden;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
-}
-
-.menu-items button {
-  min-height: 44px;
-  border: 0;
-  border-radius: 0;
-  padding: 0 16px;
-  background: transparent;
-  color: var(--text-main);
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-items button:hover:not(:disabled),
-.menu-items button:focus-visible {
-  border: 0;
-  background: var(--bg-card-soft);
-  box-shadow: none;
-}
-
-.menu-items button.danger {
-  color: var(--danger);
 }
 
 .empty-state {
