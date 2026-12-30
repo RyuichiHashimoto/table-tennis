@@ -19,6 +19,7 @@
 /* ボタン内の余白の分だけ左へ寄せ、アイコンを見出しの左端にそろえる */
 .row-actions { display: flex; gap: 6px; margin-left: -9px; }
 .icon-action { min-width: 34px; padding-inline: 7px; border: 0; background: transparent; }
+.fetch-action { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .field { display: grid; gap: 6px; }
 .field > span { color: var(--text-sub); font-size: var(--font-size-label); font-weight: 600; }

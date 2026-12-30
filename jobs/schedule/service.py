@@ -45,6 +45,10 @@ DEFAULT_FUTURE_HORIZON_DAYS = 550
 DEFAULT_IMPORT_MODE: ImportMode = "url"
 
 
+class ScheduleImportBusyError(RuntimeError):
+    """別の収集が実行中のため、始められない。"""
+
+
 def configured_import_mode(raw_value: str | None = None) -> ImportMode:
     """実行モードを環境変数から読み取る。"""
     value = (raw_value if raw_value is not None else os.getenv("SCHEDULE_IMPORT_MODE", "")).strip().lower()
@@ -91,7 +95,7 @@ def run_schedule_import(
 
     with schedule_job_lock() as acquired:
         if not acquired:
-            raise RuntimeError("another schedule import is already running")
+            raise ScheduleImportBusyError("another schedule import is already running")
         if selected_mode == "agent":
             urls = [source.url for source in discover_sources(search_prompt, allowed_domains=domains)]
             if not urls:

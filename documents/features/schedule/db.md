@@ -61,13 +61,26 @@ flowchart LR
 |---|---|
 | `name` / `url` / `region` / `memo` | 画面で入力する内容。`url` は一意 |
 | `enabled` | false なら収集ジョブで処理しない |
-| `last_fetched_at` | 収集ジョブが最後に処理した日時 |
+| `last_fetched_at` | 収集ジョブが最後に処理した日時。NULL なら画面から「データ読み込み」ができる |
 | `last_status` | 最後の結果。`ok` か `error`。まだ処理していなければ NULL |
 | `last_error` | `error` のときのエラーの内容 |
 | `last_imported` | `ok` のときに `scheduled_matches` に保存した件数 |
 
 - 版 0004 で作った。初期値として、2026-12 時点の収集元 6 件を登録する（版のファイルに直接書いている。環境変数 `SCHEDULE_SOURCE_URLS` は廃止）。
 - 参照サイトを削除しても、その参照サイトから取得済みの `scheduled_matches` の行は消えない。
+
+## テーブル: `schedule_fetch_requests`
+
+設定画面の「データ読み込み」（`POST /schedule/sources/{id}/fetch`）を最後に受け付けた時刻。連続した取得を断るために使う
+（[制限の内容](../../../jobs/schedule/README.md#画面からのデータ読み込み)）。
+
+| カラム | 意味 |
+|---|---|
+| `url` | 参照サイトの URL（主キー） |
+| `requested_at` | 取得を受け付けた日時。取得の完了日時ではない |
+
+- 版 0007 で作った。参照サイトを削除して登録し直しても制限が続くよう、`schedule_sources` の行とは関連付けない。
+- 制限の判定に使わなくなった古い行は、次の受付のときに消す。
 
 ## 未解決・検討中
 

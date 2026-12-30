@@ -1,4 +1,5 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+import math
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -60,11 +61,35 @@ class ScheduleSource(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class ScheduleFetchRequest(Base):
+    """画面からのデータ読み込みを最後に受け付けた時刻。URL ごとに持ち、連続した取得を断るために使う。"""
+
+    __tablename__ = "schedule_fetch_requests"
+    url: Mapped[str] = mapped_column(Text, primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 SOURCE_EDITABLE_FIELDS = ("name", "url", "region", "enabled", "memo")
 
 
 class DuplicateSourceUrlError(ValueError):
     """同じ URL の参照サイトがすでにある。"""
+
+
+class SourceNotFetchableError(ValueError):
+    """参照サイトが画面からの取得の対象ではない。code は already_fetched か disabled。"""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class FetchRateLimitedError(ValueError):
+    """前回の受付から決められた間隔が空いていない。"""
+
+    def __init__(self, retry_after_sec: int) -> None:
+        super().__init__(f"retry after {retry_after_sec} seconds")
+        self.retry_after_sec = retry_after_sec
 
 
 def fetch_schedule_sources() -> list[dict[str, Any]]:
@@ -134,6 +159,71 @@ def record_schedule_source_result(
         row.last_error = error
         row.last_imported = None if error else imported
         session.commit()
+
+
+def reserve_source_fetch(
+    source_id: int,
+    *,
+    now: datetime,
+    url_cooldown: timedelta,
+    interval: timedelta,
+) -> dict[str, Any] | None:
+    """未取得の参照サイトの取得を受け付け、受付時刻を記録する。参照サイトが無ければ None。
+
+    同時に呼ばれても1件だけを受け付けるよう、収集ジョブのロックを持った状態で呼ぶ。
+    """
+    with Session(get_engine()) as session:
+        row = session.get(ScheduleSource, source_id)
+        if row is None:
+            return None
+        if row.last_fetched_at is not None:
+            raise SourceNotFetchableError("already_fetched")
+        if not row.enabled:
+            raise SourceNotFetchableError("disabled")
+
+        last_for_url = session.scalar(
+            select(ScheduleFetchRequest.requested_at).where(ScheduleFetchRequest.url == row.url)
+        )
+        last_for_any = session.scalar(select(func.max(ScheduleFetchRequest.requested_at)))
+        retry_after_sec = fetch_retry_after_sec(
+            now, last_for_url=last_for_url, last_for_any=last_for_any, url_cooldown=url_cooldown, interval=interval
+        )
+        if retry_after_sec > 0:
+            raise FetchRateLimitedError(retry_after_sec)
+
+        # 制限の判定に使わなくなった古い記録を消す
+        session.execute(
+            delete(ScheduleFetchRequest).where(ScheduleFetchRequest.requested_at < now - max(url_cooldown, interval))
+        )
+        session.merge(ScheduleFetchRequest(url=row.url, requested_at=now))
+        session.commit()
+        session.refresh(row)
+        return _serialize_source(row)
+
+
+def cancel_source_fetch(url: str) -> None:
+    """取得を始められなかった受付を取り消す。"""
+    with Session(get_engine()) as session:
+        session.execute(delete(ScheduleFetchRequest).where(ScheduleFetchRequest.url == url))
+        session.commit()
+
+
+def fetch_retry_after_sec(
+    now: datetime,
+    *,
+    last_for_url: datetime | None,
+    last_for_any: datetime | None,
+    url_cooldown: timedelta,
+    interval: timedelta,
+) -> int:
+    """次に取得を受け付けられるまでの秒数（切り上げ）。今すぐ受け付けられるなら 0。"""
+    waits = [
+        last + period - now
+        for last, period in ((last_for_url, url_cooldown), (last_for_any, interval))
+        if last is not None
+    ]
+    longest = max(waits, default=timedelta(0))
+    return max(0, math.ceil(longest.total_seconds()))
 
 
 def _ensure_unique_url(session: Session, url: str) -> None:

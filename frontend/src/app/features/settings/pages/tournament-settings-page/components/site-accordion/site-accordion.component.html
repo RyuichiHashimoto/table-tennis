@@ -36,7 +36,18 @@
         <dd>{{ status(site) }}<ng-container *ngIf="resultDetail(site) as detail">（{{ detail }}）</ng-container></dd>
       </dl>
 
+      <p class="fetch-hint" *ngIf="isUnfetched(site) && !site.enabled">収集を有効にすると、データを読み込めます。</p>
       <div class="site-actions">
+        <button
+          *ngIf="isUnfetched(site)"
+          type="button"
+          class="ui-button"
+          [disabled]="site.fetching || !site.enabled"
+          [attr.aria-label]="site.name + 'のデータ読み込み'"
+          (click)="fetchRequested.emit(site)"
+        >
+          <lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true"></lucide-icon>{{ site.fetching ? '取得中…' : 'データ読み込み' }}
+        </button>
         <button type="button" class="ui-button" [attr.aria-label]="site.name + 'を編集'" (click)="editRequested.emit(site)">
           <ui-edit-icon [size]="16"></ui-edit-icon>編集
         </button>

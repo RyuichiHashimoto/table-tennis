@@ -12,6 +12,13 @@ export interface ReferenceSite {
   last_status: 'ok' | 'error' | null;
   last_error: string | null;
   last_imported: number | null;
+  /** 画面の「データ読み込み」で取得中なら true。 */
+  fetching: boolean;
+}
+
+/** 「データ読み込み」の対象（まだ一度も取得していないサイト）なら true。 */
+export function isUnfetched(site: ReferenceSite): boolean {
+  return site.last_fetched_at === null;
 }
 
 export function fetchStatus(site: ReferenceSite): FetchStatus {
