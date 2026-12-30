@@ -19,6 +19,7 @@ from jobs.schedule.extractor import (
     extract_schedule,
     extractor_version,
 )
+from jobs.schedule.ikeda import IKEDA_CITY, IKEDA_HOSTS, IKEDA_PREFECTURE, collect_ikeda_schedule
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import parse_p4match_list
@@ -29,13 +30,15 @@ from jobs.schedule.schemas import (
     ImportMode,
     JobSummary,
     ListedEvent,
+    PendingVenue,
     ScheduleRecord,
     SourceDocument,
     SourceImportResult,
     SourcePageCache,
+    VenueLocation,
     VenueLookupSummary,
 )
-from jobs.schedule.sources import fetch_source
+from jobs.schedule.sources import fetch_source, fetch_xlsx
 from jobs.schedule.store import (
     hide_schedules,
     load_enabled_source_urls,
@@ -44,6 +47,7 @@ from jobs.schedule.store import (
     record_source_result,
     save_schedule_records,
     save_source_page_cache,
+    save_venue,
     schedule_job_lock,
 )
 from jobs.schedule.venues import lookup_pending_venues
@@ -145,10 +149,15 @@ def _import_source(
             detail_events, detail_cache, _ = _extract_with_cache(detail, DETAIL_INSTRUCTIONS)
             return detail_events, detail_cache
 
+        def read_ikeda_file(url: str) -> bytes:
+            checker.ensure_allowed(url)
+            return fetch_xlsx(url, allowed_domains=sorted(IKEDA_HOSTS))
+
         document = fetch_allowed(source_url)
         detail_errors: list[str] = []
         detail_caches: list[SourcePageCache] = []
         cache: SourcePageCache | None = None
+        known_venues: dict[str, str] = {}
         llm_skipped = False
         if document.kind == "json":
             events = parse_json_schedule(document)
@@ -156,6 +165,9 @@ def _import_source(
             events = parse_p4match_list(document)
         elif document.kind == "njsf":
             events, detail_errors = collect_njsf_events(document, lambda url: fetch_allowed(url).text)
+        elif document.kind == "ikeda":
+            ikeda = collect_ikeda_schedule(document, read_ikeda_file)
+            events, known_venues, detail_errors = ikeda.events, ikeda.venues, ikeda.errors
         else:
             events, cache, llm_skipped = _extract_with_cache(document)
         records, skipped = _normalize_events(document, events)
@@ -170,6 +182,7 @@ def _import_source(
             non_tournament_ids = find_stored_non_tournaments(events, stored)
         records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
+        _save_ikeda_venues(source_url, records, known_venues)
         # 以前に大会として登録した講習会などを、日程画面に出さないようにする
         if non_tournament_ids:
             hide_schedules(source_url, non_tournament_ids)
@@ -188,6 +201,24 @@ def _import_source(
         )
     except Exception as exc:
         return SourceImportResult(source_url=source_url, error=str(exc))
+
+
+def _save_ikeda_venues(source_url: str, records: list[ScheduleRecord], venues: dict[str, str]) -> None:
+    """Excel の住所で池田市と分かる会場を記録し、あとの Web 検索（有料）の対象から外す。"""
+    by_venue = {record.venue: record for record in records if record.venue in venues}
+    for name, record in by_venue.items():
+        evidence_url = venues[name]
+        save_venue(
+            PendingVenue(
+                provider_url=source_url,
+                venue=name,
+                known_prefecture=record.prefecture,
+                title=record.title,
+                source_url=record.source_url,
+            ),
+            VenueLocation(prefecture=IKEDA_PREFECTURE, city=IKEDA_CITY, evidence_url=evidence_url),
+            datetime.now(timezone.utc),
+        )
 
 
 def _lookup_venues(source_urls: list[str]) -> VenueLookupSummary:
