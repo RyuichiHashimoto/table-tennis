@@ -1,4 +1,4 @@
-"""一覧に会場や開始時刻が無い大会を、リンク先（要項の PDF など）の情報で補う。
+"""一覧に会場・開始時刻・申込締切日が無い大会を、リンク先（要項の PDF など）の情報で補う。
 
 リンク先で参加者が限られると分かった大会は、一覧から除く。大会名と開催日は変えない。リンク先に複数の大会が載っていることがあるため、開催日が同じものだけを使う。
 """
@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, time as clock_time, timezone
+from datetime import date, datetime, time as clock_time, timezone
 import time
 import unicodedata
 from urllib.parse import urldefrag, urlparse
@@ -41,7 +41,7 @@ def fill_from_details(
     now: datetime | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> tuple[list[ScheduleRecord], list[SourcePageCache], list[str]]:
-    """会場か開始時刻が無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
+    """会場・開始時刻・申込締切日のどれかが無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
 
     読めなかった大会は、登録済みの値があればそれを残す。
     リンク先で参加者が市内在住者などに限られると分かった大会は、一覧に含めない。
@@ -115,7 +115,7 @@ def _has_time(starts_at: datetime) -> bool:
 
 
 def _is_incomplete(record: ScheduleRecord) -> bool:
-    return not record.venue or not _has_time(record.starts_at)
+    return not record.venue or not _has_time(record.starts_at) or record.entry_deadline is None
 
 
 def _is_same_date(left: datetime, right: datetime) -> bool:
@@ -148,24 +148,43 @@ def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> S
         if (venue := unicodedata.normalize("NFKC", event.venue).strip())
     }
     times = {event.starts_at for event in same_named or candidates if _has_time(event.starts_at)}
-    # 同じ大会が種目ごとに分かれているときは、最も早い時刻を使う
+    # 開催日より後の締切日は読み違いとみなす
+    start_date = record.starts_at.astimezone(_TOKYO).date()
+    deadlines = {
+        event.entry_deadline
+        for event in same_named or candidates
+        if event.entry_deadline is not None and event.entry_deadline <= start_date
+    }
+    # 同じ大会が種目ごとに分かれているときは、最も早い時刻と、最も遅い締切日を使う
     if same_named and times:
         times = {min(times)}
+    if same_named and deadlines:
+        deadlines = {max(deadlines)}
     # 候補の値が食い違い、どの大会のものか決められないときは補わない
-    return _fill(record, venues.pop() if len(venues) == 1 else "", times.pop() if len(times) == 1 else None)
+    return _fill(
+        record,
+        venues.pop() if len(venues) == 1 else "",
+        times.pop() if len(times) == 1 else None,
+        deadlines.pop() if len(deadlines) == 1 else None,
+    )
 
 
 def _fill_from_stored(record: ScheduleRecord, stored: StoredSchedule | None) -> ScheduleRecord:
     if stored is None or not _is_same_date(stored.starts_at, record.starts_at):
         return record
-    return _fill(record, stored.venue, stored.starts_at if _has_time(stored.starts_at) else None)
+    starts_at = stored.starts_at if _has_time(stored.starts_at) else None
+    return _fill(record, stored.venue, starts_at, stored.entry_deadline)
 
 
-def _fill(record: ScheduleRecord, venue: str, starts_at: datetime | None) -> ScheduleRecord:
+def _fill(
+    record: ScheduleRecord, venue: str, starts_at: datetime | None, entry_deadline: date | None
+) -> ScheduleRecord:
     """空欄の項目だけを埋める。"""
     update: dict[str, object] = {}
     if not record.venue and venue:
         update["venue"] = venue
     if not _has_time(record.starts_at) and starts_at is not None:
         update["starts_at"] = starts_at
+    if record.entry_deadline is None and entry_deadline is not None:
+        update["entry_deadline"] = entry_deadline
     return record.model_copy(update=update) if update else record
