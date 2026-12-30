@@ -22,46 +22,47 @@
 
       <div class="match-list">
         <div class="schedule-item" *ngFor="let match of group.matches">
-          <a
-            class="schedule-card"
-            [href]="match.source_url"
-            (click)="externalLink.onLinkClick($event)"
-            (auxclick)="externalLink.onLinkClick($event)"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
+          <div class="schedule-card">
             <time [attr.datetime]="match.starts_at">{{ formatTime(match.starts_at) }}</time>
 
             <div class="match-info">
               <h3>{{ match.title }}</h3>
               <p *ngIf="match.competition">{{ match.competition }}</p>
-              <p class="venue" *ngIf="match.venue">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
-                  <circle cx="12" cy="10" r="2.5"></circle>
-                </svg>
-                <span>{{ match.venue }}</span>
+              <p *ngIf="match.venue">
+                <a
+                  class="venue"
+                  [href]="mapUrl(match)"
+                  (click)="externalLink.onLinkClick($event, 'Googleマップ')"
+                  (auxclick)="externalLink.onLinkClick($event, 'Googleマップ')"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  [attr.aria-label]="match.venue + ' ' + locationLabel(match) + 'をGoogleマップで見る'"
+                  title="Googleマップで見る"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
+                    <circle cx="12" cy="10" r="2.5"></circle>
+                  </svg>
+                  <span>{{ match.venue }} {{ locationLabel(match) }}</span>
+                </a>
               </p>
-              <p class="location" *ngIf="match.venue">{{ locationLabel(match) }}</p>
             </div>
 
-            <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="m9 5 7 7-7 7"></path>
-            </svg>
-          </a>
-          <a
-            *ngIf="match.venue"
-            class="card-action map-button"
-            [href]="mapUrl(match)"
-            (click)="externalLink.onLinkClick($event, 'Googleマップ')"
-            (auxclick)="externalLink.onLinkClick($event, 'Googleマップ')"
-            target="_blank"
-            rel="noopener noreferrer"
-            [attr.aria-label]="match.venue + 'をGoogleマップで見る'"
-            title="Googleマップで見る"
-          >
-            <lucide-icon [img]="MapIcon" [size]="17" aria-hidden="true"></lucide-icon>
-          </a>
+            <a
+              class="detail-link"
+              [href]="match.source_url"
+              (click)="externalLink.onLinkClick($event)"
+              (auxclick)="externalLink.onLinkClick($event)"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="match.title + 'の大会ページを見る'"
+              title="大会ページを見る"
+            >
+              <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m9 5 7 7-7 7"></path>
+              </svg>
+            </a>
+          </div>
           <button
             type="button"
             class="card-action hide-button"

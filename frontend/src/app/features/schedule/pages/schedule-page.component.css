@@ -69,19 +69,6 @@
   cursor: pointer;
 }
 
-.map-button {
-  right: 38px;
-}
-
-.map-button lucide-icon {
-  display: inline-flex;
-}
-
-.map-button:hover,
-.map-button:focus-visible {
-  color: var(--primary);
-}
-
 .hide-button:hover,
 .hide-button:focus-visible {
   color: var(--danger);
@@ -143,13 +130,6 @@
   padding: 15px 13px;
   background: var(--bg-card);
   color: var(--text-main);
-  text-decoration: none;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.schedule-card:hover {
-  border-color: var(--primary);
-  background: var(--bg-card-soft);
 }
 
 .schedule-card time {
@@ -186,44 +166,74 @@
   line-height: 1.45;
 }
 
-.match-info .venue {
+.detail-link {
+  color: var(--text-muted);
+}
+
+/* 押せる範囲を矢印の周りに広げ、右下のボタンとは重ならないようにする */
+.detail-link::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 40px;
+  width: 48px;
+  border-radius: 12px;
+  content: '';
+}
+
+.detail-link:hover,
+.detail-link:focus-visible {
+  color: var(--primary);
+}
+
+.detail-link:focus-visible {
+  outline: none;
+}
+
+.detail-link:focus-visible::after {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+.venue {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 4px;
-  min-width: 0;
-  /* 右下のボタンと重ならないようにする */
-  padding-right: 34px;
+  /* 押しやすいよう上下に広げ、右下のボタンとは重ならないようにする */
+  margin: -6px 34px -6px 0;
+  padding: 6px 0;
   color: var(--text-sub);
+  text-decoration: none;
 }
 
-.match-info .venue span {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.venue:hover,
+.venue:focus-visible {
+  color: var(--primary);
+  text-decoration: underline;
 }
 
-.match-info .location {
-  padding-right: 34px;
-  color: var(--text-sub);
+.venue span {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .venue svg {
   flex: 0 0 auto;
   width: 14px;
   height: 14px;
+  margin-top: 2px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.6;
 }
 
 .chevron {
-  align-self: start;
+  display: block;
   width: 18px;
   height: 18px;
   margin-top: 1px;
   fill: none;
-  stroke: var(--text-muted);
+  stroke: currentColor;
   stroke-linecap: round;
   stroke-linejoin: round;
   stroke-width: 1.8;
@@ -297,7 +307,7 @@
     grid-column: 1;
   }
 
-  .chevron {
+  .detail-link {
     grid-column: 2;
     grid-row: 1;
   }
