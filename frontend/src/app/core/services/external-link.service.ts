@@ -21,14 +21,14 @@ export class ExternalLinkService {
     this.request((event.currentTarget as HTMLAnchorElement).href, siteLabel);
   }
 
-  /** 確認画面を出す。siteLabel を省くと「外部サイト（ドメイン）」と表示する。 */
+  /** 確認画面を出す。siteLabel を省くとドメインを表示する。 */
   request(url: string, siteLabel = ''): void {
     const target = this.parse(url);
     // http(s) 以外（javascript: など）は開かない
     if (!target) return;
     this.pending = {
       url: target.href,
-      message: `${siteLabel || `外部サイト（${target.hostname}）`}を開きますか？`,
+      message: `${siteLabel || target.hostname}\nこのサイトを開きますか？`,
     };
   }
 

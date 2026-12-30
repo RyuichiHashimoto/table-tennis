@@ -11,7 +11,7 @@ describe('ExternalLinkService', () => {
 
   it('確認してから開く', () => {
     service.request('https://example.com/a');
-    expect(service.pending?.message).toBe('外部サイト（example.com）を開きますか？');
+    expect(service.pending?.message).toBe('example.com\nこのサイトを開きますか？');
     expect(open).not.toHaveBeenCalled();
     service.confirm();
     expect(open).toHaveBeenCalledOnceWith('https://example.com/a', '_blank', 'noopener,noreferrer');
@@ -20,7 +20,7 @@ describe('ExternalLinkService', () => {
 
   it('名前を渡すと、その名前で確認する', () => {
     service.request('https://www.google.com/maps/search/', 'Googleマップ');
-    expect(service.pending?.message).toBe('Googleマップを開きますか？');
+    expect(service.pending?.message).toBe('Googleマップ\nこのサイトを開きますか？');
   });
 
   it('キャンセルしたら開かない', () => {

@@ -101,7 +101,7 @@ export class SchedulePageComponent implements OnInit {
   formatDate(value: string): string { return this.formatDateLabel(value); }
 
   hideMessage(match: ScheduledMatch): string {
-    return `「${match.title}」を非表示にしますか？\n「非表示にした日程」から表示に戻せます。`;
+    return `${match.title}\n「非表示にした日程」から戻せます。`;
   }
 
   confirmHide(match: ScheduledMatch): void {
