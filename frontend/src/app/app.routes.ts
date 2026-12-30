@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { runtimeConfig } from './core/config/runtime-config';
 import { AnalysisPageComponent } from './features/analysis/pages/analysis-page.component';
 import { MatchInputPageComponent } from './features/match/pages/match-input-page/match-input-page.component';
 import { MatchesListPageComponent } from './features/match-list/pages/matches-list-page.component';
@@ -12,16 +13,25 @@ import { TournamentSettingsPageComponent } from './features/settings/pages/tourn
 import { MobileMatchPreviewPageComponent } from './features/match/pages/mobile-match-preview-page/mobile-match-preview-page.component';
 import { DashboardPageComponent } from './features/dashboard/pages/dashboard-page.component';
 
+const DEVELOPER_PATH = 'developer';
+const DEVELOPER_ALIAS_PATHS = ['debug', 'settings/ui-preview', 'settings/debugs'];
+
+/** 開発者向けの画面。公開用では、URL を直接開いても日程画面へ移す。 */
+const developerRoutes: Routes = runtimeConfig.isPublic
+  ? redirectAll([DEVELOPER_PATH, ...DEVELOPER_ALIAS_PATHS], 'schedule')
+  : [{ path: DEVELOPER_PATH, component: UiPreviewPageComponent }, ...redirectAll(DEVELOPER_ALIAS_PATHS, DEVELOPER_PATH)];
+
+function redirectAll(paths: string[], redirectTo: string): Routes {
+  return paths.map((path) => ({ path, pathMatch: 'full', redirectTo }));
+}
+
 export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'schedule' },
   { path: 'matches', component: MatchesListPageComponent },
   { path: 'schedule', component: SchedulePageComponent },
   { path: 'dashboard', component: DashboardPageComponent },
   { path: 'analysis', component: AnalysisPageComponent },
-  { path: 'developer', component: UiPreviewPageComponent },
-  { path: 'debug', pathMatch: 'full', redirectTo: 'developer' },
-  { path: 'settings/ui-preview', pathMatch: 'full', redirectTo: 'developer' },
-  { path: 'settings/debugs', pathMatch: 'full', redirectTo: 'developer' },
+  ...developerRoutes,
   {
     path: 'settings',
     component: SettingsPageComponent,

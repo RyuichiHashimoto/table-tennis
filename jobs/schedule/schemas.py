@@ -10,8 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SourceKind = Literal["html", "pdf", "json", "p4match", "njsf", "ikeda"]
 EventStatus = Literal["scheduled", "cancelled", "postponed"]
-# tournament: 試合をする大会 / other: 講習会・練習会など大会以外
-EventKind = Literal["tournament", "other"]
+# tournament: 試合をする大会 / restricted: 参加者が市内在住者などに限られる大会 / other: 講習会・練習会など大会以外
+EventKind = Literal["tournament", "restricted", "other"]
 ImportMode = Literal["url", "agent"]
 MAX_DISCOVERED_SOURCES = 10
 

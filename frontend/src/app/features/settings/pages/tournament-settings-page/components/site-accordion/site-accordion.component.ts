@@ -16,6 +16,8 @@ import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, isUnfe
 })
 export class SiteAccordionComponent {
   @Input() sites: ReferenceSite[] = [];
+  /** false なら、変更の操作を出さない */
+  @Input() editable = true;
   @Input() empty = false;
   @Input() emptyMessage = '';
   @Output() enabledToggled = new EventEmitter<ReferenceSite>();

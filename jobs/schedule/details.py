@@ -1,6 +1,6 @@
 """一覧に会場や開始時刻が無い大会を、リンク先（要項の PDF など）の情報で補う。
 
-大会名と開催日は変えない。リンク先に複数の大会が載っていることがあるため、開催日が同じものだけを使う。
+リンク先で参加者が限られると分かった大会は、一覧から除く。大会名と開催日は変えない。リンク先に複数の大会が載っていることがあるため、開催日が同じものだけを使う。
 """
 
 from __future__ import annotations
@@ -44,6 +44,7 @@ def fill_from_details(
     """会場か開始時刻が無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
 
     読めなかった大会は、登録済みの値があればそれを残す。
+    リンク先で参加者が市内在住者などに限られると分かった大会は、一覧に含めない。
     """
     today = (now or datetime.now(timezone.utc)).astimezone(_TOKYO).date()
     targets = [
@@ -72,7 +73,10 @@ def fill_from_details(
     filled = []
     for record in records:
         if record.external_id in target_ids:
-            record = _fill_from_events(record, events_by_url.get(_page_url(record.source_url), []))
+            events = events_by_url.get(_page_url(record.source_url), [])
+            if _is_restricted(record, events):
+                continue
+            record = _fill_from_events(record, events)
             record = _fill_from_stored(record, stored_by_id.get(record.external_id))
         filled.append(record)
     return filled, caches, errors
@@ -118,14 +122,25 @@ def _is_same_date(left: datetime, right: datetime) -> bool:
     return left.astimezone(_TOKYO).date() == right.astimezone(_TOKYO).date()
 
 
-def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> ScheduleRecord:
-    candidates = [
-        event
+def _is_restricted(record: ScheduleRecord, events: list[ExtractedEvent]) -> bool:
+    """同じ大会がリンク先にあり、そのすべてで参加者が限られていれば True。"""
+    kinds = {
+        event.kind
         for event in events
-        if event.kind == "tournament"
-        and _is_same_date(event.starts_at, record.starts_at)
-        and (event.confidence is None or event.confidence >= MIN_DETAIL_CONFIDENCE)
-    ]
+        if event.kind != "other" and _is_reliable_match(event, record) and same_title(event.title, record.title)
+    }
+    return kinds == {"restricted"}
+
+
+def _is_reliable_match(event: ExtractedEvent, record: ScheduleRecord) -> bool:
+    """開催日が同じで、確信度が足りていれば True。"""
+    return _is_same_date(event.starts_at, record.starts_at) and (
+        event.confidence is None or event.confidence >= MIN_DETAIL_CONFIDENCE
+    )
+
+
+def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> ScheduleRecord:
+    candidates = [event for event in events if event.kind == "tournament" and _is_reliable_match(event, record)]
     same_named = [event for event in candidates if same_title(event.title, record.title)]
     venues = {
         venue

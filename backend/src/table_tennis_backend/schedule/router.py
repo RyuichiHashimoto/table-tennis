@@ -1,7 +1,8 @@
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
+from jobs.schedule.approved_sources import sources_locked
 from jobs.schedule.service import ScheduleImportBusyError
 from table_tennis_backend.schedule.fetcher import is_fetching, start_source_fetch
 from table_tennis_backend.schedule.schemas import (
@@ -22,6 +23,12 @@ from table_tennis_backend.schedule.store import (
 )
 
 router = APIRouter(prefix="/schedule", tags=["schedule"])
+
+
+def ensure_sources_editable() -> None:
+    """公開用では収集元を固定しているため、参照サイトの変更を 403 で断る。"""
+    if sources_locked():
+        raise HTTPException(status_code=403, detail="schedule sources are locked")
 
 
 @router.get("")
@@ -45,7 +52,7 @@ def list_schedule_sources() -> list[dict[str, Any]]:
     return [_with_fetching(source) for source in fetch_schedule_sources()]
 
 
-@router.post("/sources", status_code=201)
+@router.post("/sources", status_code=201, dependencies=[Depends(ensure_sources_editable)])
 def create_schedule_source_api(req: ScheduleSourceCreateRequest) -> dict[str, Any]:
     """参照サイトを登録する。同じ URL があれば 400。"""
     try:
@@ -54,7 +61,7 @@ def create_schedule_source_api(req: ScheduleSourceCreateRequest) -> dict[str, An
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.patch("/sources/{source_id}")
+@router.patch("/sources/{source_id}", dependencies=[Depends(ensure_sources_editable)])
 def update_schedule_source_api(source_id: int, req: ScheduleSourceUpdateRequest) -> dict[str, Any]:
     """参照サイトを更新する。送られた項目だけを変える。"""
     values = {key: value for key, value in req.model_dump(exclude_unset=True).items() if value is not None}
@@ -90,7 +97,7 @@ def fetch_schedule_source_api(source_id: int) -> dict[str, Any]:
     return {**source, "fetching": True}
 
 
-@router.delete("/sources/{source_id}")
+@router.delete("/sources/{source_id}", dependencies=[Depends(ensure_sources_editable)])
 def delete_schedule_source_api(source_id: int) -> dict[str, Any]:
     """参照サイトを削除する。"""
     if not delete_schedule_source(source_id):

@@ -20,6 +20,7 @@
         <dt>収集</dt>
         <dd class="enabled-row">
           <button
+            *ngIf="editable"
             type="button"
             class="toggle"
             role="switch"
@@ -36,10 +37,10 @@
         <dd>{{ status(site) }}<ng-container *ngIf="resultDetail(site) as detail">（{{ detail }}）</ng-container></dd>
       </dl>
 
-      <p class="fetch-hint" *ngIf="isUnfetched(site) && !site.enabled">収集を有効にすると、データを読み込めます。</p>
-      <div class="site-actions">
+      <p class="fetch-hint" *ngIf="editable && isUnfetched(site) && !site.enabled">収集を有効にすると、データを読み込めます。</p>
+      <div class="site-actions" *ngIf="editable || (isUnfetched(site) && site.enabled)">
         <button
-          *ngIf="isUnfetched(site)"
+          *ngIf="isUnfetched(site) && (editable || site.enabled)"
           type="button"
           class="ui-button"
           [disabled]="site.fetching || !site.enabled"
@@ -48,10 +49,10 @@
         >
           <lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true"></lucide-icon>{{ site.fetching ? '取得中…' : 'データ読み込み' }}
         </button>
-        <button type="button" class="ui-button" [attr.aria-label]="site.name + 'を編集'" (click)="editRequested.emit(site)">
+        <button *ngIf="editable" type="button" class="ui-button" [attr.aria-label]="site.name + 'を編集'" (click)="editRequested.emit(site)">
           <ui-edit-icon [size]="16"></ui-edit-icon>編集
         </button>
-        <button type="button" class="ui-button ui-button-danger" [attr.aria-label]="site.name + 'を削除'" (click)="deleteRequested.emit(site)">
+        <button *ngIf="editable" type="button" class="ui-button ui-button-danger" [attr.aria-label]="site.name + 'を削除'" (click)="deleteRequested.emit(site)">
           <ui-delete-icon [size]="16"></ui-delete-icon>削除
         </button>
       </div>

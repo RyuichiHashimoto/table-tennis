@@ -63,7 +63,7 @@ def reuse_stored_ids(records: list[ScheduleRecord], stored: list[StoredSchedule]
 
 
 def find_stored_non_tournaments(events: list[ExtractedEvent], stored: list[StoredSchedule]) -> list[str]:
-    """大会以外と判定した催しと、開催日・名前が同じ登録済みの行の external_id を返す。
+    """大会以外、または参加者が限られると判定した催しと、開催日・名前が同じ登録済みの行の external_id を返す。
 
     大会以外を除く判定を入れる前に登録した行や、判定が変わった行を見つけるために使う。
     同じ日・同じ名前の大会もあるときは、大会を隠さないよう対象にしない。

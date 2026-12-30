@@ -21,8 +21,8 @@ docker compose up api
 - `GET /matches/{match_id}/summary`
 - `GET /matches/{match_id}/analysis/scoring-patterns`
 - `GET /videos`
-- `POST /videos/info`
-- `POST /videos/download`
+- `POST /videos/info` (YouTube の動画の URL だけを受け付ける)
+- `POST /videos/download` (同上)
 - `POST /videos/segments/save`
 - `POST /analysis/extract-match-segments`
 - `POST /analysis/detect-set-boundaries`

@@ -10,6 +10,13 @@ from typing import cast
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
+from jobs.schedule.approved_sources import (
+    ApprovedSourcesError,
+    approved_domains,
+    approved_urls,
+    load_approved_sources,
+    sources_locked,
+)
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.details import fill_from_details
 from jobs.schedule.discoverer import discover_sources
@@ -94,7 +101,15 @@ def run_schedule_import(
         raise ValueError("mode must be url or agent")
     domains = allowed_domains if allowed_domains is not None else configured_allowed_domains()
 
-    if selected_mode == "url":
+    source_domains = domains if selected_mode == "agent" else None
+    if sources_locked():
+        # 公開用。DB を書き換えられても別のサイトへアクセスしないよう、イメージ内の一覧だけを使う
+        if selected_mode == "agent":
+            raise ApprovedSourcesError("agent mode cannot be used while schedule sources are locked")
+        approved = load_approved_sources()
+        urls = approved_urls(source_urls, approved)
+        source_domains = approved_domains(approved)
+    elif selected_mode == "url":
         # URL を渡されなければ、設定画面で登録した有効な参照サイトを使う
         urls = source_urls if source_urls is not None else load_enabled_source_urls()
         if not urls:
@@ -114,7 +129,6 @@ def run_schedule_import(
             urls = [source.url for source in discover_sources(search_prompt, allowed_domains=domains)]
             if not urls:
                 raise RuntimeError("agent mode did not discover any verifiable source URLs")
-        source_domains = domains if selected_mode == "agent" else None
         # robots.txt はサイトごとに 1 回の実行で 1 度だけ取得する
         robots = RobotsChecker(allowed_domains=source_domains)
         results = []
@@ -176,14 +190,19 @@ def _import_source(
         if cache is not None and events:
             stored = load_stored_schedules(source_url)
             records = reuse_stored_ids(records, stored)
+            listed_ids = {record.external_id for record in records}
             records, detail_caches, detail_errors = fill_from_details(
                 source_url, records, stored, read_detail, load_source_page_cache
             )
+            # リンク先の要項で、参加者が限られると分かった大会
+            restricted_ids = listed_ids - {record.external_id for record in records}
+            skipped += len(restricted_ids)
             non_tournament_ids = find_stored_non_tournaments(events, stored)
+            non_tournament_ids += [item.external_id for item in stored if item.external_id in restricted_ids]
         records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
         _save_ikeda_venues(source_url, records, known_venues)
-        # 以前に大会として登録した講習会などを、日程画面に出さないようにする
+        # 以前に大会として登録した講習会や、参加者が限られる大会を、日程画面に出さないようにする
         if non_tournament_ids:
             hide_schedules(source_url, non_tournament_ids)
         # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
@@ -287,7 +306,7 @@ def _normalize_events(
     skipped = 0
 
     for event in events:
-        # 講習会・練習会など、大会以外は日程に載せない
+        # 講習会・練習会などの大会以外と、参加者が市内在住者などに限られる大会は日程に載せない
         if event.kind != "tournament":
             skipped += 1
             continue

@@ -3,6 +3,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from table_tennis_backend.video.youtube import youtube_watch_url
+
 
 def ensure_dir(path: str) -> Path:
     """指定されたディレクトリを作成して Path として返す。
@@ -28,19 +30,20 @@ def fetch_video_info(url: str) -> dict:
     Parameters
     ----------
     url : str
-        対象動画の URL。
+        対象動画の URL。YouTube の動画以外は UnsupportedVideoUrlError。
 
     Returns
     -------
     dict
         処理結果を表す辞書。
     """
+    watch_url = youtube_watch_url(url)
     cmd = [
         "yt-dlp",
         "--dump-single-json",
         "--no-warnings",
         "--skip-download",
-        url,
+        watch_url,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
     return json.loads(proc.stdout)
@@ -52,7 +55,7 @@ def download_video(url: str, out_dir: str) -> str:
     Parameters
     ----------
     url : str
-        対象動画の URL。
+        対象動画の URL。YouTube の動画以外は UnsupportedVideoUrlError。
     out_dir : str
         出力先ディレクトリ。
 
@@ -61,6 +64,7 @@ def download_video(url: str, out_dir: str) -> str:
     str
         処理結果。
     """
+    watch_url = youtube_watch_url(url)
     ensure_dir(out_dir)
     out_tpl = os.path.join(out_dir, "%(title).120B [%(id)s].%(ext)s")
     cmd = [
@@ -71,7 +75,7 @@ def download_video(url: str, out_dir: str) -> str:
         out_tpl,
         "--print",
         "after_move:filepath",
-        url,
+        watch_url,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=True)
     lines = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
