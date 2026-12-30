@@ -7,10 +7,19 @@ import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
+import {
+  ScheduleFormat,
+  ScheduleTypeFilter,
+  TYPE_FILTER_OPTIONS,
+  canMenEnter,
+  entryNote,
+  matchesType,
+  typeLabel,
+} from './schedule-format';
 import { ScheduleSourceCategory, scheduleSourceCategory } from './schedule-source';
 import { venueMapUrl } from './venue-map-url';
 
-interface ScheduledMatch {
+interface ScheduledMatch extends ScheduleFormat {
   id: number;
   title: string;
   starts_at: string;
@@ -21,6 +30,7 @@ interface ScheduledMatch {
   source_url: string;
   /** 収集元のページ */
   provider_url: string;
+  provider_name: string;
   fetched_at: string;
 }
 
@@ -28,6 +38,13 @@ type ScheduleFilter = 'all' | ScheduleSourceCategory;
 
 interface ScheduleGroup {
   key: string;
+  label: string;
+  matches: ScheduledMatch[];
+}
+
+/** 一覧の下に、閉じた状態で置く大会のまとまり */
+interface ScheduleExtraSection {
+  key: 'unknownType' | 'excluded' | 'hidden';
   label: string;
   matches: ScheduledMatch[];
 }
@@ -42,7 +59,6 @@ interface ScheduleGroup {
 export class SchedulePageComponent implements OnInit {
   matches: ScheduledMatch[] = [];
   hiddenMatches: ScheduledMatch[] = [];
-  showHidden = false;
   pendingHide: ScheduledMatch | null = null;
   updatingId: number | null = null;
   loading = false;
@@ -50,6 +66,8 @@ export class SchedulePageComponent implements OnInit {
   searchQuery = '';
   showFilters = true;
   activeFilter: ScheduleFilter = 'all';
+  activeType: ScheduleTypeFilter = 'all';
+  readonly openSections = new Set<ScheduleExtraSection['key']>();
 
   readonly filterOptions: ReadonlyArray<{ label: string; value: ScheduleFilter }> = [
     { label: 'すべて', value: 'all' },
@@ -57,15 +75,14 @@ export class SchedulePageComponent implements OnInit {
     { label: 'P4match', value: 'p4match' },
     { label: 'i2u', value: 'i2unet' },
   ];
+  readonly typeOptions = TYPE_FILTER_OPTIONS;
+  readonly typeLabel = typeLabel;
+  readonly entryNote = entryNote;
 
   constructor(readonly externalLink: ExternalLinkService) {}
 
   get groupedMatches(): ScheduleGroup[] {
-    const query = this.normalize(this.searchQuery);
-    const filtered = this.matches.filter((match) => {
-      const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue} ${match.prefecture}${match.city}`);
-      return (!query || searchable.includes(query)) && this.matchesFilter(match);
-    });
+    const filtered = this.searchedMatches.filter((match) => canMenEnter(match) && matchesType(match, this.activeType));
 
     const groups = new Map<string, ScheduledMatch[]>();
     for (const match of filtered) {
@@ -81,6 +98,27 @@ export class SchedulePageComponent implements OnInit {
       matches,
     }));
   }
+
+  /** 一覧に出さなかった大会。検索と情報源の条件に合うものだけを、理由ごとに分ける。 */
+  get extraSections(): ScheduleExtraSection[] {
+    const searched = this.searchedMatches;
+    const unknownType =
+      this.activeType === 'all' ? [] : searched.filter((match) => canMenEnter(match) && !match.event_types.length);
+    const sections: ScheduleExtraSection[] = [
+      { key: 'unknownType', label: '種目が不明な大会', matches: unknownType },
+      { key: 'excluded', label: '男性のみでは出られない大会', matches: searched.filter((match) => !canMenEnter(match)) },
+      { key: 'hidden', label: '非表示にした日程', matches: this.hiddenMatches },
+    ];
+    return sections.filter((section) => section.matches.length);
+  }
+
+  toggleSection(key: ScheduleExtraSection['key']): void {
+    if (!this.openSections.delete(key)) this.openSections.add(key);
+  }
+
+  trackBySection(_index: number, section: ScheduleExtraSection): string { return section.key; }
+
+  trackById(_index: number, match: ScheduledMatch): number { return match.id; }
 
   /** 画面の更新のたびに一覧を作り直して、フォーカスが外れるのを防ぐ。 */
   trackByKey(_index: number, group: ScheduleGroup): string { return group.key; }
@@ -148,6 +186,17 @@ export class SchedulePageComponent implements OnInit {
     }).formatToParts(new Date(value));
     const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
     return `${part('month')}月${part('day')}日（${part('weekday')}）`;
+  }
+
+  /** 検索の文字と情報源で絞り込んだ大会。 */
+  private get searchedMatches(): ScheduledMatch[] {
+    const query = this.normalize(this.searchQuery);
+    return this.matches.filter((match) => {
+      const searchable = this.normalize(
+        `${match.title} ${match.provider_name} ${match.competition} ${match.team_format} ${match.venue} ${match.prefecture}${match.city}`,
+      );
+      return (!query || searchable.includes(query)) && this.matchesFilter(match);
+    });
   }
 
   private matchesFilter(match: ScheduledMatch): boolean {

@@ -20,6 +20,7 @@ from jobs.schedule.approved_sources import (
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.details import fill_from_details
 from jobs.schedule.discoverer import discover_sources
+from jobs.schedule.event_format import format_of_event
 from jobs.schedule.extractor import (
     DETAIL_INSTRUCTIONS,
     EXTRACTION_INSTRUCTIONS,
@@ -29,7 +30,7 @@ from jobs.schedule.extractor import (
 from jobs.schedule.ikeda import IKEDA_CITY, IKEDA_HOSTS, IKEDA_PREFECTURE, collect_ikeda_schedule
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
-from jobs.schedule.p4match import parse_p4match_list
+from jobs.schedule.p4match import fill_p4match_formats, parse_p4match_list
 from jobs.schedule.prefectures import prefecture_in
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
@@ -199,6 +200,10 @@ def _import_source(
             skipped += len(restricted_ids)
             non_tournament_ids = find_stored_non_tournaments(events, stored)
             non_tournament_ids += [item.external_id for item in stored if item.external_id in restricted_ids]
+        if document.kind == "p4match" and any(record.lacks_format for record in records):
+            records, detail_errors = fill_p4match_formats(
+                records, load_stored_schedules(source_url), lambda url: fetch_allowed(url).text
+            )
         records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
         _save_ikeda_venues(source_url, records, known_venues)
@@ -328,6 +333,7 @@ def _normalize_events(
             competition=event.competition.strip(),
             source_url=detail_url,
             prefecture=event.prefecture if isinstance(event, ListedEvent) else "",
+            **format_of_event(event).model_dump(),
         )
     return list(records_by_id.values()), skipped
 

@@ -2,11 +2,16 @@
   <header class="schedule-tools">
     <ui-search-filter-bar
       [(query)]="searchQuery"
-      placeholder="大会名・開催地で検索"
-      searchLabel="大会名または開催地で検索"
+      placeholder="大会名・情報源・開催地で検索"
+      searchLabel="大会名、情報源または開催地で検索"
+      filterLabel="情報源"
       [filterOptions]="filterOptions"
       [activeFilter]="activeFilter"
       (activeFilterChange)="activeFilter = $any($event)"
+      [secondFilterOptions]="typeOptions"
+      secondFilterLabel="種目"
+      [activeSecondFilter]="activeType"
+      (activeSecondFilterChange)="activeType = $any($event)"
       [(showFilters)]="showFilters"
     ></ui-search-filter-bar>
   </header>
@@ -24,8 +29,13 @@
         <div class="schedule-item" *ngFor="let match of group.matches">
           <div class="schedule-card">
             <div class="match-info">
+              <p class="provider">{{ match.provider_name }}</p>
               <h3>{{ match.title }}</h3>
-              <p *ngIf="match.competition">{{ match.competition }}</p>
+              <p class="format">
+                <span class="type-chip" *ngFor="let type of match.event_types" [ngClass]="type">{{ typeLabel(type, match) }}</span>
+                <span class="type-chip unknown" *ngIf="!match.event_types.length">種目 要確認</span>
+                <span class="entry-note">{{ entryNote(match) }}</span>
+              </p>
               <p *ngIf="match.venue">
                 <a
                   class="venue"
@@ -76,26 +86,46 @@
     </section>
   </div>
 
-  <section class="hidden-schedules" *ngIf="!loading && hiddenMatches.length">
-    <button type="button" class="ui-button ui-button-sm" [attr.aria-expanded]="showHidden" (click)="showHidden = !showHidden">
-      非表示にした日程（{{ hiddenMatches.length }}件）を{{ showHidden ? '閉じる' : '見る' }}
-    </button>
-    <ul *ngIf="showHidden">
-      <li *ngFor="let match of hiddenMatches">
-        <div>
-          <strong>{{ match.title }}</strong>
-          <span>{{ formatDate(match.starts_at) }} {{ match.venue }}</span>
-        </div>
-        <button
-          type="button"
-          class="ui-button ui-button-sm"
-          [disabled]="updatingId !== null"
-          [attr.aria-label]="match.title + 'を表示に戻す'"
-          (click)="setHidden(match, false)"
-        >表示に戻す</button>
-      </li>
-    </ul>
-  </section>
+  <div class="extra-sections" *ngIf="!loading && extraSections.length">
+    <section *ngFor="let section of extraSections; trackBy: trackBySection">
+      <button
+        type="button"
+        class="ui-button ui-button-sm"
+        [attr.aria-expanded]="openSections.has(section.key)"
+        (click)="toggleSection(section.key)"
+      >
+        {{ section.label }}（{{ section.matches.length }}件）を{{ openSections.has(section.key) ? '閉じる' : '見る' }}
+      </button>
+      <ul *ngIf="openSections.has(section.key)">
+        <li *ngFor="let match of section.matches; trackBy: trackById">
+          <div>
+            <strong>{{ match.title }}</strong>
+            <span>{{ formatDate(match.starts_at) }} {{ match.venue }}</span>
+            <span>{{ match.provider_name }}・{{ entryNote(match) }}</span>
+          </div>
+          <button
+            *ngIf="section.key === 'hidden'; else detailLink"
+            type="button"
+            class="ui-button ui-button-sm"
+            [disabled]="updatingId !== null"
+            [attr.aria-label]="match.title + 'を表示に戻す'"
+            (click)="setHidden(match, false)"
+          >表示に戻す</button>
+          <ng-template #detailLink>
+            <a
+              class="ui-button ui-button-sm"
+              [href]="match.source_url"
+              (click)="externalLink.onLinkClick($event)"
+              (auxclick)="externalLink.onLinkClick($event)"
+              target="_blank"
+              rel="noopener noreferrer"
+              [attr.aria-label]="match.title + 'の大会ページを見る'"
+            >大会ページ</a>
+          </ng-template>
+        </li>
+      </ul>
+    </section>
+  </div>
 
   <div *ngIf="pendingHide as match" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="pendingHide = null">
     <app-confirm-modal

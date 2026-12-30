@@ -28,15 +28,27 @@
     </svg>
   </button>
 
-  <div class="filter-chips" *ngIf="showFilters && filterOptions.length">
+  <ng-container *ngIf="showFilters">
+    <ng-container
+      *ngTemplateOutlet="chips; context: { options: filterOptions, active: activeFilter, label: filterLabel, change: activeFilterChange }"
+    ></ng-container>
+    <ng-container
+      *ngTemplateOutlet="chips; context: { options: secondFilterOptions, active: activeSecondFilter, label: secondFilterLabel, change: activeSecondFilterChange }"
+    ></ng-container>
+  </ng-container>
+</div>
+
+<ng-template #chips let-options="options" let-active="active" let-label="label" let-change="change">
+  <div class="filter-chips" *ngIf="options.length" role="group" [attr.aria-label]="label || null">
+    <span class="filter-label" *ngIf="label" aria-hidden="true">{{ label }}</span>
     <button
       type="button"
-      *ngFor="let option of filterOptions"
-      [class.active]="activeFilter === option.value"
-      [attr.aria-pressed]="activeFilter === option.value"
-      (click)="activeFilterChange.emit(option.value)"
+      *ngFor="let option of options"
+      [class.active]="active === option.value"
+      [attr.aria-pressed]="active === option.value"
+      (click)="change.emit(option.value)"
     >
       {{ option.label }}
     </button>
   </div>
-</div>
+</ng-template>
