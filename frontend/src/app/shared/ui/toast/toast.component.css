@@ -1,0 +1,40 @@
+/* 表示中も、下にあるボタンやリンクを押せるようにする */
+.toast-region {
+  position: fixed;
+  right: 16px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  left: 16px;
+  z-index: 1300;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* 背景と文字の色を画面と逆にして、目に入りやすくする */
+.toast {
+  max-width: 100%;
+  padding: 12px 16px;
+  border-radius: 8px;
+  background: var(--text-strong);
+  color: var(--bg-card);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(12px);
+  transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+}
+
+.toast.visible {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast {
+    transition: none;
+  }
+}

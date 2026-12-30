@@ -72,6 +72,19 @@
   cursor: pointer;
 }
 
+.card-action lucide-icon {
+  display: inline-flex;
+}
+
+.copy-button {
+  right: 38px;
+}
+
+.copy-button:hover,
+.copy-button:focus-visible {
+  color: var(--primary);
+}
+
 .hide-button:hover,
 .hide-button:focus-visible {
   color: var(--danger);
@@ -151,6 +164,11 @@
 .match-info h3,
 .match-info p {
   margin: 0;
+}
+
+/* 最後の行が、右下に並ぶ2つのボタンと重ならないようにする */
+.match-info > p:last-child {
+  margin-right: 70px;
 }
 
 .match-info h3 {
@@ -241,8 +259,8 @@
   display: flex;
   align-items: flex-start;
   gap: 4px;
-  /* 押しやすいよう上下に広げ、右下のボタンとは重ならないようにする */
-  margin: -6px 34px -6px 0;
+  /* 押しやすいよう上下に広げる */
+  margin: -6px 0;
   padding: 6px 0;
   color: var(--text-sub);
   text-decoration: none;
