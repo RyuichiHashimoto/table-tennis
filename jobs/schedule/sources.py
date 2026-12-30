@@ -61,7 +61,9 @@ class _HtmlTextExtractor(HTMLParser):
         if self.ignored_depth:
             return
         if tag == "a":
-            href = dict(attrs).get("href")
+            attr = dict(attrs)
+            # i2unet は href を書かず、data-url の URL へ JavaScript で移動する
+            href = attr.get("href") or attr.get("data-url")
             if href:
                 self.current_link = urljoin(self.base_url, href)
         if tag in {"br", "p", "div", "li", "tr", "h1", "h2", "h3", "h4"}:
