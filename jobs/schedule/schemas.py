@@ -8,7 +8,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
-SourceKind = Literal["html", "pdf", "json", "p4match", "njsf"]
+SourceKind = Literal["html", "pdf", "json", "p4match", "njsf", "ikeda"]
 EventStatus = Literal["scheduled", "cancelled", "postponed"]
 # tournament: 試合をする大会 / other: 講習会・練習会など大会以外
 EventKind = Literal["tournament", "other"]

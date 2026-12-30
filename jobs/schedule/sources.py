@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from email.message import Message
 from html.parser import HTMLParser
 from io import BytesIO
 from ipaddress import ip_address
@@ -13,6 +14,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from pypdf import PdfReader
 
+from jobs.schedule.ikeda import is_ikeda_page
 from jobs.schedule.njsf import is_njsf_list
 from jobs.schedule.p4match import is_p4match_list
 from jobs.schedule.schemas import SourceDocument, SourceKind
@@ -21,6 +23,8 @@ from jobs.schedule.schemas import SourceDocument, SourceKind
 DEFAULT_TIMEOUT_SEC = 30
 DEFAULT_MAX_BYTES = 8 * 1024 * 1024
 USER_AGENT = "TT-Analyzer-Schedule/1.0"
+DOCUMENT_ACCEPT = "text/html, application/pdf, application/json"
+XLSX_ACCEPT = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 # HTML の文字コードの宣言を探す範囲（先頭からのバイト数）
 META_CHARSET_SCAN_BYTES = 4096
 _META_CHARSET = re.compile(rb"<meta\b[^>]*?\bcharset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
@@ -96,24 +100,9 @@ def fetch_source(
     allowed_domains: list[str] | None = None,
 ) -> SourceDocument:
     """URLから文書を取得し、LLMが読めるテキストへ変換する。"""
-    _validate_source_url(source_url, allowed_domains)
-
-    request = Request(
-        source_url,
-        headers={"Accept": "text/html, application/pdf, application/json", "User-Agent": USER_AGENT},
-    )
-    try:
-        opener = build_opener(_SafeRedirectHandler(allowed_domains))
-        with opener.open(request, timeout=timeout_sec) as response:  # noqa: S310 - 接続前とリダイレクト時に検査する
-            _validate_source_url(response.geturl(), allowed_domains)
-            content_type = response.headers.get_content_type().lower()
-            header_charset = response.headers.get_content_charset()
-            raw = response.read(max_bytes + 1)
-    except Exception as exc:
-        raise SourceFetchError(f"failed to fetch source: {exc}") from exc
-
-    if len(raw) > max_bytes:
-        raise SourceFetchError(f"source exceeds maximum size of {max_bytes} bytes")
+    raw, headers = _download(source_url, DOCUMENT_ACCEPT, timeout_sec, max_bytes, allowed_domains)
+    content_type = headers.get_content_type().lower()
+    header_charset = headers.get_content_charset()
 
     kind = _detect_kind(source_url, content_type)
     try:
@@ -130,6 +119,37 @@ def fetch_source(
         text=text,
         fetched_at=datetime.now(timezone.utc),
     )
+
+
+def fetch_xlsx(
+    source_url: str,
+    *,
+    timeout_sec: int = DEFAULT_TIMEOUT_SEC,
+    max_bytes: int = DEFAULT_MAX_BYTES,
+    allowed_domains: list[str] | None = None,
+) -> bytes:
+    """URLからExcelファイルを取得し、中身をそのまま返す。"""
+    raw, _ = _download(source_url, XLSX_ACCEPT, timeout_sec, max_bytes, allowed_domains)
+    return raw
+
+
+def _download(
+    source_url: str, accept: str, timeout_sec: int, max_bytes: int, allowed_domains: list[str] | None
+) -> tuple[bytes, Message]:
+    """安全性を検査しながら取得し、(中身, HTTPヘッダー) を返す。"""
+    _validate_source_url(source_url, allowed_domains)
+    request = Request(source_url, headers={"Accept": accept, "User-Agent": USER_AGENT})
+    try:
+        opener = build_opener(_SafeRedirectHandler(allowed_domains))
+        with opener.open(request, timeout=timeout_sec) as response:  # noqa: S310 - 接続前とリダイレクト時に検査する
+            _validate_source_url(response.geturl(), allowed_domains)
+            headers = response.headers
+            raw = response.read(max_bytes + 1)
+    except Exception as exc:
+        raise SourceFetchError(f"failed to fetch source: {exc}") from exc
+    if len(raw) > max_bytes:
+        raise SourceFetchError(f"source exceeds maximum size of {max_bytes} bytes")
+    return raw, headers
 
 
 def _validate_source_url(source_url: str, allowed_domains: list[str] | None = None) -> None:
@@ -177,6 +197,8 @@ def _detect_kind(source_url: str, content_type: str) -> SourceKind:
         return "p4match"
     if is_njsf_list(source_url):
         return "njsf"
+    if is_ikeda_page(source_url):
+        return "ikeda"
     path = urlparse(source_url).path.lower()
     if content_type == "application/pdf" or path.endswith(".pdf"):
         return "pdf"
@@ -230,8 +252,8 @@ def _extract_text(raw: bytes, kind: SourceKind, source_url: str, header_charset:
         return "\n\n".join(page.extract_text() or "" for page in reader.pages)
 
     decoded = _decode_text(raw, kind, header_charset)
-    # JSON と P4match・新日本スポーツ連盟の一覧は、LLM を使わずに変換するので元の文字列のまま渡す
-    if kind in {"json", "p4match", "njsf"}:
+    # JSON・P4match・新日本スポーツ連盟・池田市卓球協会は、LLM を使わずに変換するので元の文字列のまま渡す
+    if kind in {"json", "p4match", "njsf", "ikeda"}:
         return decoded
 
     parser = _HtmlTextExtractor(source_url)
