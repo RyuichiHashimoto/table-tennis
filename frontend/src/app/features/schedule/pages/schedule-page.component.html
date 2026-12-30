@@ -104,6 +104,7 @@
       title="日程を非表示"
       [message]="hideMessage(match)"
       confirmLabel="非表示にする"
+      tone="danger"
       (cancelled)="pendingHide = null"
       (confirmed)="confirmHide(match)"
     ></app-confirm-modal>
