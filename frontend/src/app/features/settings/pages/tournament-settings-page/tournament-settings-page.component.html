@@ -8,12 +8,14 @@
     </div>
 
     <p class="form-error" *ngIf="loadError">{{ loadError }}</p>
+    <p class="form-error" role="alert" *ngIf="fetchError">{{ fetchError }}</p>
     <app-site-accordion
       class="mobile-only"
       [sites]="sites"
       [empty]="!loading && sites.length === 0"
       [emptyMessage]="emptySitesMessage"
       (enabledToggled)="toggleEnabled($event)"
+      (fetchRequested)="fetchSite($event)"
       (editRequested)="openEdit($event)"
       (deleteRequested)="pendingDelete = $event"
     ></app-site-accordion>
@@ -23,11 +25,20 @@
         <tbody>
           <tr *ngFor="let site of sites">
             <td class="site-name">{{ site.name }}</td>
-            <td><a [href]="site.url" target="_blank" rel="noopener">{{ site.url }}</a></td>
+            <td><a [href]="site.url" appExternalLink target="_blank" rel="noopener">{{ site.url }}</a></td>
             <td><button type="button" class="toggle" [class.active]="site.enabled" (click)="toggleEnabled(site)" [attr.aria-label]="site.name + 'の有効状態を切り替え'"><span></span></button><span class="toggle-label">{{ site.enabled ? '有効' : '無効' }}</span></td>
             <td>{{ lastFetched(site) }}</td>
             <td><span class="status-chip" [ngClass]="statusClass(site)" [attr.title]="statusTitle(site) || null">{{ status(site) }}</span></td>
             <td><div class="row-actions">
+              <button
+                *ngIf="isUnfetched(site)"
+                type="button"
+                class="ui-button ui-button-sm fetch-action"
+                [disabled]="site.fetching || !site.enabled"
+                [attr.title]="site.enabled ? null : '収集を有効にすると読み込めます'"
+                [attr.aria-label]="site.name + 'のデータ読み込み'"
+                (click)="fetchSite(site)"
+              ><lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true"></lucide-icon>{{ site.fetching ? '取得中…' : 'データ読み込み' }}</button>
               <button type="button" class="ui-button ui-button-sm icon-action" aria-label="編集" (click)="openEdit(site)"><ui-edit-icon [size]="16"></ui-edit-icon></button>
               <button type="button" class="ui-button ui-button-sm ui-button-danger icon-action" aria-label="削除" (click)="pendingDelete = site"><ui-delete-icon [size]="16"></ui-delete-icon></button>
             </div></td>

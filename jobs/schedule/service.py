@@ -11,20 +11,29 @@ from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 from jobs.schedule.crawler import parse_json_schedule
+from jobs.schedule.details import fill_from_details
 from jobs.schedule.discoverer import discover_sources
-from jobs.schedule.extractor import extract_schedule, extractor_version
+from jobs.schedule.extractor import (
+    DETAIL_INSTRUCTIONS,
+    EXTRACTION_INSTRUCTIONS,
+    extract_schedule,
+    extractor_version,
+)
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import parse_p4match_list
+from jobs.schedule.prefectures import prefecture_in
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
     ExtractedEvent,
     ImportMode,
     JobSummary,
+    ListedEvent,
     ScheduleRecord,
     SourceDocument,
     SourceImportResult,
     SourcePageCache,
+    VenueLookupSummary,
 )
 from jobs.schedule.sources import fetch_source
 from jobs.schedule.store import (
@@ -37,12 +46,17 @@ from jobs.schedule.store import (
     save_source_page_cache,
     schedule_job_lock,
 )
+from jobs.schedule.venues import lookup_pending_venues
 
 
 DEFAULT_MIN_CONFIDENCE = 0.65
 DEFAULT_PAST_GRACE_DAYS = 1
 DEFAULT_FUTURE_HORIZON_DAYS = 550
 DEFAULT_IMPORT_MODE: ImportMode = "url"
+
+
+class ScheduleImportBusyError(RuntimeError):
+    """別の収集が実行中のため、始められない。"""
 
 
 def configured_import_mode(raw_value: str | None = None) -> ImportMode:
@@ -91,7 +105,7 @@ def run_schedule_import(
 
     with schedule_job_lock() as acquired:
         if not acquired:
-            raise RuntimeError("another schedule import is already running")
+            raise ScheduleImportBusyError("another schedule import is already running")
         if selected_mode == "agent":
             urls = [source.url for source in discover_sources(search_prompt, allowed_domains=domains)]
             if not urls:
@@ -104,8 +118,9 @@ def run_schedule_import(
             result = _import_source(url, allowed_domains=source_domains, robots=robots)
             _record_result(result)
             results.append(result)
+        venues = _lookup_venues(urls)
 
-    return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results)
+    return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results, venues=venues)
 
 
 def _import_source(
@@ -121,8 +136,18 @@ def _import_source(
             checker.ensure_allowed(url)
             return fetch_source(url, allowed_domains=allowed_domains)
 
+        def read_detail(url: str) -> tuple[list[ExtractedEvent], SourcePageCache]:
+            checker.ensure_allowed(url)
+            # リダイレクトで別のサイトへ移ることも防ぐ
+            detail = fetch_source(url, allowed_domains=[urlparse(source_url).hostname or ""])
+            if detail.kind != "pdf" and detail.content_type not in {"text/html", "application/xhtml+xml"}:
+                raise ValueError(f"unsupported detail content type: {detail.content_type}")
+            detail_events, detail_cache, _ = _extract_with_cache(detail, DETAIL_INSTRUCTIONS)
+            return detail_events, detail_cache
+
         document = fetch_allowed(source_url)
         detail_errors: list[str] = []
+        detail_caches: list[SourcePageCache] = []
         cache: SourcePageCache | None = None
         llm_skipped = False
         if document.kind == "json":
@@ -139,14 +164,19 @@ def _import_source(
         if cache is not None and events:
             stored = load_stored_schedules(source_url)
             records = reuse_stored_ids(records, stored)
+            records, detail_caches, detail_errors = fill_from_details(
+                source_url, records, stored, read_detail, load_source_page_cache
+            )
             non_tournament_ids = find_stored_non_tournaments(events, stored)
+        records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
         # 以前に大会として登録した講習会などを、日程画面に出さないようにする
         if non_tournament_ids:
             hide_schedules(source_url, non_tournament_ids)
         # 大会の保存に成功してから記録する。途中で失敗した回は、次の回で抽出し直す
         if cache is not None:
-            save_source_page_cache(cache)
+            for page_cache in (cache, *detail_caches):
+                save_source_page_cache(page_cache)
         return SourceImportResult(
             source_url=source_url,
             found=len(events),
@@ -160,6 +190,17 @@ def _import_source(
         return SourceImportResult(source_url=source_url, error=str(exc))
 
 
+def _lookup_venues(source_urls: list[str]) -> VenueLookupSummary:
+    """会場の所在地を調べる。失敗しても、保存済みの日程はそのまま使う。"""
+    try:
+        summary = lookup_pending_venues(source_urls)
+    except Exception as exc:  # noqa: BLE001 - 所在地が分からなくても日程は表示できる
+        summary = VenueLookupSummary(errors=[str(exc)])
+    for error in summary.errors:
+        print(f"failed to look up venue location: {error}", file=sys.stderr)
+    return summary
+
+
 def _record_result(result: SourceImportResult) -> None:
     """参照サイトに結果を記録する。記録に失敗しても収集は続ける。"""
     try:
@@ -168,20 +209,22 @@ def _record_result(result: SourceImportResult) -> None:
         print(f"failed to record schedule source result for {result.source_url}: {exc}", file=sys.stderr)
 
 
-def _extract_with_cache(document: SourceDocument) -> tuple[list[ExtractedEvent], SourcePageCache, bool]:
+def _extract_with_cache(
+    document: SourceDocument, instructions: str = EXTRACTION_INSTRUCTIONS
+) -> tuple[list[ExtractedEvent], SourcePageCache, bool]:
     """本文と抽出の版が前回と同じなら保存済みの抽出結果を使い、違えば LLM で抽出する。
 
     戻り値は (大会の一覧, 記録する内容, LLM を省いたか)。
     """
     content_hash = hash_document_text(document.text)
-    version = extractor_version()
+    version = extractor_version(instructions=instructions)
     previous = load_source_page_cache(document.source_url)
     if previous is not None and previous.matches(content_hash, version):
         events = previous.extracted_events
         extracted_at = previous.last_extracted_at
         llm_skipped = True
     else:
-        events = extract_schedule(document)
+        events = extract_schedule(document, instructions=instructions)
         extracted_at = document.fetched_at
         llm_skipped = False
     cache = SourcePageCache(
@@ -234,8 +277,16 @@ def _normalize_events(
             venue=event.venue.strip(),
             competition=event.competition.strip(),
             source_url=detail_url,
+            prefecture=event.prefecture if isinstance(event, ListedEvent) else "",
         )
     return list(records_by_id.values()), skipped
+
+
+def _with_prefecture(record: ScheduleRecord) -> ScheduleRecord:
+    """収集元の一覧に都道府県が無ければ、会場の書き方から読み取る。"""
+    if record.prefecture:
+        return record
+    return record.model_copy(update={"prefecture": prefecture_in(record.venue)})
 
 
 def _plausible_deadline(event: ExtractedEvent) -> date | None:

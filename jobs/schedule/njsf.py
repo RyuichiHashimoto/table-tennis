@@ -16,13 +16,13 @@ import unicodedata
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
-from jobs.schedule.schemas import EventStatus, ExtractedEvent, SourceDocument
+from jobs.schedule.schemas import EventStatus, ExtractedEvent, ListedEvent, SourceDocument
 
 
 NJSF_HOST = "www.njsf.net"
 NJSF_LIST_PATH = "/zenkoku/tabletennis"
 NJSF_EVENT_PATH = "/zenkoku/events/event/"
-TARGET_PREFECTURES = frozenset({"kyoto", "osaka"})
+TARGET_PREFECTURES = {"kyoto": "京都府", "osaka": "大阪府"}
 # 同じサイトへ続けてアクセスするときにあける秒数（収集方針の「取得のマナー」）
 DETAIL_INTERVAL_SEC = 5
 
@@ -145,7 +145,7 @@ def _to_event(row: _Row, detail_text: str) -> ExtractedEvent:
         raise ValueError("detail page did not contain event fields")
     event_type = fields.get("競技種目") or fields.get("種目", "")
     deadline_text = fields.get("申込締切") or fields.get("申込期間", "")
-    return ExtractedEvent(
+    return ListedEvent(
         external_id=f"njsf-{row.slug}",
         title=title,
         kind="tournament",
@@ -157,6 +157,7 @@ def _to_event(row: _Row, detail_text: str) -> ExtractedEvent:
         status=_status(title),
         evidence="NJSF event page",
         confidence=1.0,
+        prefecture=TARGET_PREFECTURES.get(row.prefecture, ""),
     )
 
 

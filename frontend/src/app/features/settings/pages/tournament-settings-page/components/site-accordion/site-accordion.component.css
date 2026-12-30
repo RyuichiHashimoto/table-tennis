@@ -127,8 +127,20 @@
   background: var(--primary);
 }
 
+.fetch-hint {
+  margin: 16px 0 0;
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+}
+
+.site-actions .ui-button:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
 .site-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;

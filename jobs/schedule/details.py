@@ -1,0 +1,156 @@
+"""一覧に会場や開始時刻が無い大会を、リンク先（要項の PDF など）の情報で補う。
+
+大会名と開催日は変えない。リンク先に複数の大会が載っていることがあるため、開催日が同じものだけを使う。
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime, time as clock_time, timezone
+import time
+import unicodedata
+from urllib.parse import urldefrag, urlparse
+from zoneinfo import ZoneInfo
+
+from jobs.schedule.matching import same_title
+from jobs.schedule.schemas import ExtractedEvent, ScheduleRecord, SourcePageCache, StoredSchedule
+
+
+# 一覧だけで必要な情報がそろうため、リンク先を読まない収集元
+EXCLUDED_HOSTS = ("i2unet.com", "p4match.com")
+# 収集元 1 件につき、1 回の実行で読むリンク先の上限
+MAX_DETAIL_PAGES = 10
+# 同じサイトへ続けてアクセスするときにあける秒数（収集方針の「取得のマナー」）
+DETAIL_INTERVAL_SEC = 5
+MIN_DETAIL_CONFIDENCE = 0.65
+
+_TOKYO = ZoneInfo("Asia/Tokyo")
+_NEVER = datetime.min.replace(tzinfo=timezone.utc)
+
+# リンク先の URL を受け取り、抽出した大会と、保存後に記録する内容を返す関数
+DetailReader = Callable[[str], tuple[list[ExtractedEvent], SourcePageCache]]
+
+
+def fill_from_details(
+    source_url: str,
+    records: list[ScheduleRecord],
+    stored: list[StoredSchedule],
+    read_detail: DetailReader,
+    load_cache: Callable[[str], SourcePageCache | None],
+    *,
+    now: datetime | None = None,
+    sleep: Callable[[float], None] | None = None,
+) -> tuple[list[ScheduleRecord], list[SourcePageCache], list[str]]:
+    """会場か開始時刻が無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
+
+    読めなかった大会は、登録済みの値があればそれを残す。
+    """
+    today = (now or datetime.now(timezone.utc)).astimezone(_TOKYO).date()
+    targets = [
+        record
+        for record in records
+        if _is_incomplete(record)
+        and record.starts_at.astimezone(_TOKYO).date() >= today
+        and _is_followable(source_url, record.source_url)
+    ]
+    if not targets:
+        return records, [], []
+
+    events_by_url: dict[str, list[ExtractedEvent]] = {}
+    caches: list[SourcePageCache] = []
+    errors: list[str] = []
+    for url in _select_urls(targets, load_cache):
+        (sleep or time.sleep)(DETAIL_INTERVAL_SEC)
+        try:
+            events_by_url[url], cache = read_detail(url)
+            caches.append(cache)
+        except Exception as exc:  # noqa: BLE001 - 1 件の失敗で他の大会を止めない
+            errors.append(f"{url}: {exc}")
+
+    target_ids = {record.external_id for record in targets}
+    stored_by_id = {item.external_id: item for item in stored}
+    filled = []
+    for record in records:
+        if record.external_id in target_ids:
+            record = _fill_from_events(record, events_by_url.get(_page_url(record.source_url), []))
+            record = _fill_from_stored(record, stored_by_id.get(record.external_id))
+        filled.append(record)
+    return filled, caches, errors
+
+
+def _select_urls(targets: list[ScheduleRecord], load_cache: Callable[[str], SourcePageCache | None]) -> list[str]:
+    """上限を超えるときも順に全部を読めるよう、まだ読んでいないもの、前に読んでから長いものを優先する。"""
+    urls = list(dict.fromkeys(_page_url(r.source_url) for r in sorted(targets, key=lambda r: r.starts_at)))
+    if len(urls) <= MAX_DETAIL_PAGES:
+        return urls
+
+    def last_read(url: str) -> datetime:
+        cache = load_cache(url)
+        return cache.last_fetched_at if cache else _NEVER
+
+    return sorted(urls, key=last_read)[:MAX_DETAIL_PAGES]
+
+
+def _is_followable(source_url: str, detail_url: str) -> bool:
+    """同じサイトの別のページなら True。"""
+    if _page_url(detail_url) == _page_url(source_url):
+        return False
+    host = (urlparse(source_url).hostname or "").lower()
+    if any(host == excluded or host.endswith(f".{excluded}") for excluded in EXCLUDED_HOSTS):
+        return False
+    return (urlparse(detail_url).hostname or "").lower() == host
+
+
+def _page_url(url: str) -> str:
+    return urldefrag(url).url
+
+
+def _has_time(starts_at: datetime) -> bool:
+    """開始時刻が分からない大会は、日本時間の 0:00 で表している。"""
+    return starts_at.astimezone(_TOKYO).time() != clock_time(0, 0)
+
+
+def _is_incomplete(record: ScheduleRecord) -> bool:
+    return not record.venue or not _has_time(record.starts_at)
+
+
+def _is_same_date(left: datetime, right: datetime) -> bool:
+    return left.astimezone(_TOKYO).date() == right.astimezone(_TOKYO).date()
+
+
+def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> ScheduleRecord:
+    candidates = [
+        event
+        for event in events
+        if event.kind == "tournament"
+        and _is_same_date(event.starts_at, record.starts_at)
+        and (event.confidence is None or event.confidence >= MIN_DETAIL_CONFIDENCE)
+    ]
+    same_named = [event for event in candidates if same_title(event.title, record.title)]
+    venues = {
+        venue
+        for event in same_named or candidates
+        if (venue := unicodedata.normalize("NFKC", event.venue).strip())
+    }
+    times = {event.starts_at for event in same_named or candidates if _has_time(event.starts_at)}
+    # 同じ大会が種目ごとに分かれているときは、最も早い時刻を使う
+    if same_named and times:
+        times = {min(times)}
+    # 候補の値が食い違い、どの大会のものか決められないときは補わない
+    return _fill(record, venues.pop() if len(venues) == 1 else "", times.pop() if len(times) == 1 else None)
+
+
+def _fill_from_stored(record: ScheduleRecord, stored: StoredSchedule | None) -> ScheduleRecord:
+    if stored is None or not _is_same_date(stored.starts_at, record.starts_at):
+        return record
+    return _fill(record, stored.venue, stored.starts_at if _has_time(stored.starts_at) else None)
+
+
+def _fill(record: ScheduleRecord, venue: str, starts_at: datetime | None) -> ScheduleRecord:
+    """空欄の項目だけを埋める。"""
+    update: dict[str, object] = {}
+    if not record.venue and venue:
+        update["venue"] = venue
+    if not _has_time(record.starts_at) and starts_at is not None:
+        update["starts_at"] = starts_at
+    return record.model_copy(update=update) if update else record

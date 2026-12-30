@@ -15,7 +15,8 @@ import re
 from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
-from jobs.schedule.schemas import ExtractedEvent, SourceDocument
+from jobs.schedule.prefectures import PREFECTURES
+from jobs.schedule.schemas import ExtractedEvent, ListedEvent, SourceDocument
 
 
 P4MATCH_HOSTS = {"p4match.com", "www.p4match.com"}
@@ -160,7 +161,7 @@ def _to_event(row: _Row) -> ExtractedEvent | None:
     starts_at = datetime.combine(listed_at.date(), start_time, tzinfo=_TOKYO)
     venue = next((text for text in row.paragraphs if text and text != row.title), "")
     competition = f"P4match（{row.event}）" if row.event else "P4match"
-    return ExtractedEvent(
+    return ListedEvent(
         external_id=f"p4match-{row.game_id}",
         title=row.title,
         kind="tournament",
@@ -172,7 +173,13 @@ def _to_event(row: _Row) -> ExtractedEvent | None:
         status="scheduled",
         evidence="P4match list row",
         confidence=1.0,
+        prefecture=_prefecture(row.city),
     )
+
+
+def _prefecture(code: int) -> str:
+    """JIS の都道府県コードを都道府県名にする。"""
+    return PREFECTURES[code - 1] if 1 <= code <= len(PREFECTURES) else ""
 
 
 def _entry_deadline(row: _Row, start_date: date) -> date | None:

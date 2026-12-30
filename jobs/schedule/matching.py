@@ -78,6 +78,14 @@ def find_stored_non_tournaments(events: list[ExtractedEvent], stored: list[Store
     ]
 
 
+def same_title(left: str, right: str) -> bool:
+    """回数や主催者名などが付いていても、一方の大会名が他方を含めば True。"""
+    left_title, right_title = _base_title(left), _base_title(right)
+    if not left_title or not right_title or _has_different_notes(left, right):
+        return False
+    return left_title in right_title or right_title in left_title
+
+
 def _group_by_date_and_title(
     items: Sequence[_Item], title_key: Callable[[str], str]
 ) -> dict[tuple[date, str], list[_Item]]:

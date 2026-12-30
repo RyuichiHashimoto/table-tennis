@@ -1,15 +1,20 @@
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { LucideAngularModule, Map as MapIcon } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
+import { ExternalLinkDirective } from '../../../shared/ui/external-link/external-link.directive';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
+import { venueMapUrl } from './venue-map-url';
 
 interface ScheduledMatch {
   id: number;
   title: string;
   starts_at: string;
   venue: string;
+  prefecture: string;
+  city: string;
   competition: string;
   source_url: string;
   fetched_at: string;
@@ -26,11 +31,12 @@ interface ScheduleGroup {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, EyeOffIconComponent, SearchFilterBarComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ExternalLinkDirective, EyeOffIconComponent, SearchFilterBarComponent],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
 export class SchedulePageComponent implements OnInit {
+  readonly MapIcon = MapIcon;
   matches: ScheduledMatch[] = [];
   hiddenMatches: ScheduledMatch[] = [];
   showHidden = false;
@@ -51,7 +57,7 @@ export class SchedulePageComponent implements OnInit {
   get groupedMatches(): ScheduleGroup[] {
     const query = this.normalize(this.searchQuery);
     const filtered = this.matches.filter((match) => {
-      const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue}`);
+      const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue} ${match.prefecture}${match.city}`);
       return (!query || searchable.includes(query)) && this.matchesFilter(searchable);
     });
 
@@ -78,6 +84,12 @@ export class SchedulePageComponent implements OnInit {
       minute: '2-digit',
       hour12: false,
     }).format(new Date(value));
+  }
+
+  mapUrl(match: ScheduledMatch): string { return venueMapUrl(match.venue, match.prefecture + match.city); }
+
+  locationLabel(match: ScheduledMatch): string {
+    return [match.prefecture, match.city].filter(Boolean).join(' ') || '所在地不明';
   }
 
   formatDate(value: string): string { return this.formatDateLabel(value); }

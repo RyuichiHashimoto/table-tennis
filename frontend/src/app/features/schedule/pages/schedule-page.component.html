@@ -25,6 +25,7 @@
           <a
             class="schedule-card"
             [href]="match.source_url"
+            appExternalLink
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -40,15 +41,28 @@
                 </svg>
                 <span>{{ match.venue }}</span>
               </p>
+              <p class="location" *ngIf="match.venue">{{ locationLabel(match) }}</p>
             </div>
 
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
               <path d="m9 5 7 7-7 7"></path>
             </svg>
           </a>
+          <a
+            *ngIf="match.venue"
+            class="card-action map-button"
+            [href]="mapUrl(match)"
+            appExternalLink="Googleマップ"
+            target="_blank"
+            rel="noopener noreferrer"
+            [attr.aria-label]="match.venue + 'をGoogleマップで見る'"
+            title="Googleマップで見る"
+          >
+            <lucide-icon [img]="MapIcon" [size]="17" aria-hidden="true"></lucide-icon>
+          </a>
           <button
             type="button"
-            class="hide-button"
+            class="card-action hide-button"
             [disabled]="updatingId !== null"
             [attr.aria-label]="match.title + 'を非表示にする'"
             title="非表示にする"

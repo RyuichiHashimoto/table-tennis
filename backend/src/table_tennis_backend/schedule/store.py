@@ -1,8 +1,9 @@
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+import math
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, delete, select, update
+from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
@@ -23,11 +24,37 @@ class ScheduledMatch(Base):
     # 申込締切日。分からない大会は NULL
     entry_deadline: Mapped[date | None] = mapped_column(Date, nullable=True)
     venue: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # 収集元に書かれている開催地の都道府県。無ければ空文字
+    prefecture: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     competition: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
     # NULL: 未設定（表示する） / true: 非表示 / false: 画面で表示に戻した（収集ジョブは非表示にしない）
     hidden: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class ScheduleVenue(Base):
+    """Web 検索で調べた会場の所在地。不明だった会場も、調べ直しを防ぐために空文字で残す。
+
+    「市民体育館」のような同じ名前の別会場を取り違えないよう、収集元ごとに持つ。
+    """
+
+    __tablename__ = "schedule_venues"
+    provider_url: Mapped[str] = mapped_column(Text, primary_key=True)
+    venue: Mapped[str] = mapped_column(Text, primary_key=True)
+    known_prefecture: Mapped[str] = mapped_column(Text, primary_key=True)
+    prefecture: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    city: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    evidence_url: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    looked_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+# 大会と、その会場の所在地を結び付ける条件
+_VENUE_JOIN = and_(
+    ScheduleVenue.provider_url == ScheduledMatch.provider_url,
+    ScheduleVenue.venue == ScheduledMatch.venue,
+    ScheduleVenue.known_prefecture == ScheduledMatch.prefecture,
+)
 
 
 class ScheduleSourcePage(Base):
@@ -60,11 +87,35 @@ class ScheduleSource(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
 
+class ScheduleFetchRequest(Base):
+    """画面からのデータ読み込みを最後に受け付けた時刻。URL ごとに持ち、連続した取得を断るために使う。"""
+
+    __tablename__ = "schedule_fetch_requests"
+    url: Mapped[str] = mapped_column(Text, primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
 SOURCE_EDITABLE_FIELDS = ("name", "url", "region", "enabled", "memo")
 
 
 class DuplicateSourceUrlError(ValueError):
     """同じ URL の参照サイトがすでにある。"""
+
+
+class SourceNotFetchableError(ValueError):
+    """参照サイトが画面からの取得の対象ではない。code は already_fetched か disabled。"""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
+
+
+class FetchRateLimitedError(ValueError):
+    """前回の受付から決められた間隔が空いていない。"""
+
+    def __init__(self, retry_after_sec: int) -> None:
+        super().__init__(f"retry after {retry_after_sec} seconds")
+        self.retry_after_sec = retry_after_sec
 
 
 def fetch_schedule_sources() -> list[dict[str, Any]]:
@@ -136,6 +187,71 @@ def record_schedule_source_result(
         session.commit()
 
 
+def reserve_source_fetch(
+    source_id: int,
+    *,
+    now: datetime,
+    url_cooldown: timedelta,
+    interval: timedelta,
+) -> dict[str, Any] | None:
+    """未取得の参照サイトの取得を受け付け、受付時刻を記録する。参照サイトが無ければ None。
+
+    同時に呼ばれても1件だけを受け付けるよう、収集ジョブのロックを持った状態で呼ぶ。
+    """
+    with Session(get_engine()) as session:
+        row = session.get(ScheduleSource, source_id)
+        if row is None:
+            return None
+        if row.last_fetched_at is not None:
+            raise SourceNotFetchableError("already_fetched")
+        if not row.enabled:
+            raise SourceNotFetchableError("disabled")
+
+        last_for_url = session.scalar(
+            select(ScheduleFetchRequest.requested_at).where(ScheduleFetchRequest.url == row.url)
+        )
+        last_for_any = session.scalar(select(func.max(ScheduleFetchRequest.requested_at)))
+        retry_after_sec = fetch_retry_after_sec(
+            now, last_for_url=last_for_url, last_for_any=last_for_any, url_cooldown=url_cooldown, interval=interval
+        )
+        if retry_after_sec > 0:
+            raise FetchRateLimitedError(retry_after_sec)
+
+        # 制限の判定に使わなくなった古い記録を消す
+        session.execute(
+            delete(ScheduleFetchRequest).where(ScheduleFetchRequest.requested_at < now - max(url_cooldown, interval))
+        )
+        session.merge(ScheduleFetchRequest(url=row.url, requested_at=now))
+        session.commit()
+        session.refresh(row)
+        return _serialize_source(row)
+
+
+def cancel_source_fetch(url: str) -> None:
+    """取得を始められなかった受付を取り消す。"""
+    with Session(get_engine()) as session:
+        session.execute(delete(ScheduleFetchRequest).where(ScheduleFetchRequest.url == url))
+        session.commit()
+
+
+def fetch_retry_after_sec(
+    now: datetime,
+    *,
+    last_for_url: datetime | None,
+    last_for_any: datetime | None,
+    url_cooldown: timedelta,
+    interval: timedelta,
+) -> int:
+    """次に取得を受け付けられるまでの秒数（切り上げ）。今すぐ受け付けられるなら 0。"""
+    waits = [
+        last + period - now
+        for last, period in ((last_for_url, url_cooldown), (last_for_any, interval))
+        if last is not None
+    ]
+    longest = max(waits, default=timedelta(0))
+    return max(0, math.ceil(longest.total_seconds()))
+
+
 def _ensure_unique_url(session: Session, url: str) -> None:
     if session.scalars(select(ScheduleSource.id).where(ScheduleSource.url == url)).first() is not None:
         raise DuplicateSourceUrlError("a schedule source with the same URL already exists")
@@ -174,12 +290,13 @@ def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) 
     with Session(get_engine()) as session:
         is_hidden = ScheduledMatch.hidden.is_(True)
         statement = (
-            select(ScheduledMatch)
+            select(ScheduledMatch, ScheduleVenue)
+            .outerjoin(ScheduleVenue, _VENUE_JOIN)
             .where(is_hidden if hidden else ~is_hidden)
             .order_by(ScheduledMatch.starts_at.asc())
         )
-        rows = session.scalars(statement).all()
-        return [_serialize(row) for row in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
+        rows = session.execute(statement).all()
+        return [_serialize(row, venue) for row, venue in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
 
 
 def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None:
@@ -191,7 +308,8 @@ def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None
         row.hidden = hidden
         session.commit()
         session.refresh(row)
-        return _serialize(row)
+        venue = session.get(ScheduleVenue, (row.provider_url, row.venue, row.prefecture))
+        return _serialize(row, venue)
 
 
 def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
@@ -212,10 +330,15 @@ def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
 
 
 def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
-    """収集元の登録済みの大会について、同じ大会かどうかの判定に使う項目を返す。"""
+    """収集元の登録済みの大会について、同じ大会かどうかの判定と、値の引き継ぎに使う項目を返す。"""
     with Session(get_engine()) as session:
         statement = (
-            select(ScheduledMatch.external_id, ScheduledMatch.title, ScheduledMatch.starts_at)
+            select(
+                ScheduledMatch.external_id,
+                ScheduledMatch.title,
+                ScheduledMatch.starts_at,
+                ScheduledMatch.venue,
+            )
             .where(ScheduledMatch.provider_url == provider_url)
             .order_by(ScheduledMatch.id.asc())
         )
@@ -228,11 +351,72 @@ def upsert_scheduled_matches(provider_url: str, events: list[dict[str, Any]]) ->
             values = {**event, "provider_url": provider_url, "fetched_at": func.now()}
             statement = insert(ScheduledMatch).values(**values).on_conflict_do_update(
                 constraint="scheduled_matches_provider_url_external_id_key",
-                set_={key: values[key] for key in ("title", "starts_at", "entry_deadline", "venue", "competition", "source_url", "fetched_at")},
+                set_={key: values[key] for key in ("title", "starts_at", "entry_deadline", "venue", "prefecture", "competition", "source_url", "fetched_at")},
             )
             session.execute(statement)
         session.commit()
     return len(events)
+
+
+def fetch_pending_venues(provider_urls: list[str], *, unknown_before: datetime, limit: int) -> list[dict[str, Any]]:
+    """画面に出る今後の大会の会場のうち、所在地を調べていないものを開催日の順に返す。
+
+    不明だった会場は、最後に調べたのが unknown_before より前なら含める。
+    """
+    today = datetime.now(JST).replace(hour=0, minute=0, second=0, microsecond=0)
+    pending = (
+        select(
+            ScheduledMatch.provider_url,
+            ScheduledMatch.venue,
+            ScheduledMatch.prefecture.label("known_prefecture"),
+            ScheduledMatch.title,
+            ScheduledMatch.source_url,
+            ScheduledMatch.starts_at,
+            ScheduleSource.name.label("provider_name"),
+            ScheduleSource.region,
+        )
+        .distinct(ScheduledMatch.provider_url, ScheduledMatch.venue, ScheduledMatch.prefecture)
+        .outerjoin(ScheduleVenue, _VENUE_JOIN)
+        .outerjoin(ScheduleSource, ScheduleSource.url == ScheduledMatch.provider_url)
+        .where(
+            ScheduledMatch.provider_url.in_(provider_urls),
+            ScheduledMatch.venue != "",
+            ScheduledMatch.starts_at >= today,
+            or_(ScheduledMatch.entry_deadline.is_(None), ScheduledMatch.entry_deadline >= today.date()),
+            ~ScheduledMatch.hidden.is_(True),
+            or_(
+                ScheduleVenue.venue.is_(None),
+                and_(ScheduleVenue.city == "", ScheduleVenue.looked_up_at < unknown_before),
+            ),
+        )
+        .order_by(
+            ScheduledMatch.provider_url, ScheduledMatch.venue, ScheduledMatch.prefecture, ScheduledMatch.starts_at
+        )
+        .subquery()
+    )
+    columns = [column for column in pending.c if column.name != "starts_at"]
+    with Session(get_engine()) as session:
+        statement = select(*columns).order_by(pending.c.starts_at).limit(limit)
+        return [dict(row) for row in session.execute(statement).mappings()]
+
+
+def save_venue_location(
+    provider_url: str,
+    venue: str,
+    known_prefecture: str,
+    *,
+    prefecture: str,
+    city: str,
+    evidence_url: str,
+    looked_up_at: datetime,
+) -> None:
+    """会場の所在地を記録する。不明なら空文字を渡す。"""
+    with Session(get_engine()) as session:
+        session.merge(ScheduleVenue(
+            provider_url=provider_url, venue=venue, known_prefecture=known_prefecture,
+            prefecture=prefecture, city=city, evidence_url=evidence_url, looked_up_at=looked_up_at,
+        ))
+        session.commit()
 
 
 def fetch_source_page(url: str) -> dict[str, Any] | None:
@@ -278,11 +462,14 @@ def save_source_page(
         session.commit()
 
 
-def _serialize(row: ScheduledMatch) -> dict[str, Any]:
+def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None) -> dict[str, Any]:
     return {"id": row.id, "external_id": row.external_id, "title": row.title,
             "starts_at": row.starts_at.isoformat(),
             "entry_deadline": row.entry_deadline.isoformat() if row.entry_deadline else None,
             "venue": row.venue,
+            # 収集元の記載を優先し、無ければ調べた結果を使う。不明なら空文字
+            "prefecture": row.prefecture or (venue.prefecture if venue else ""),
+            "city": venue.city if venue else "",
             "competition": row.competition, "source_url": row.source_url,
             "hidden": bool(row.hidden),
             "fetched_at": row.fetched_at.isoformat()}

@@ -8,7 +8,13 @@ from pydantic import ValidationError
 
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.discoverer import _build_discovery_payload, _parse_discovery_response
-from jobs.schedule.extractor import _build_payload, _parse_response, _split_text, extractor_version
+from jobs.schedule.extractor import (
+    EXTRACTION_INSTRUCTIONS,
+    _build_payload,
+    _parse_response,
+    _split_text,
+    extractor_version,
+)
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events, is_njsf_list
 from jobs.schedule.p4match import configured_prefectures, is_p4match_list, parse_p4match_list
@@ -21,6 +27,7 @@ from jobs.schedule.schemas import (
     SourceImportResult,
     SourcePageCache,
     StoredSchedule,
+    VenueLookupSummary,
 )
 from jobs.schedule.service import (
     _import_source,
@@ -156,6 +163,7 @@ class P4matchListTest(unittest.TestCase):
         )
         self.assertEqual(0, skipped)
         self.assertEqual("https://p4match.com/game/game_detail.php?id=5", records[0].source_url)
+        self.assertEqual("京都府", records[0].prefecture)
 
     def test_reads_deadline_from_any_table(self) -> None:
         plain = P4MATCH_ROW.format(id=1, city=27, pref="大阪府", name="大阪P4")
@@ -396,7 +404,17 @@ class SourceSecurityTest(unittest.TestCase):
             _validate_source_url("https://other.example/events", ["example.com"])
 
 
+@patch("jobs.schedule.service.lookup_pending_venues", new=lambda _urls: VenueLookupSummary())
 class ScheduleServiceTest(unittest.TestCase):
+    @patch("jobs.schedule.service.record_source_result")
+    @patch("jobs.schedule.service._import_source", return_value=SourceImportResult(source_url="https://a.example/x"))
+    @patch("jobs.schedule.service.schedule_job_lock", return_value=nullcontext(True))
+    def test_venue_lookup_failure_does_not_fail_import(self, *_mocks: object) -> None:
+        with patch("jobs.schedule.service.lookup_pending_venues", side_effect=RuntimeError("db down")):
+            summary = run_schedule_import(["https://a.example/x"], mode="url")
+        self.assertTrue(summary.succeeded)
+        self.assertEqual(["db down"], summary.venues.errors)
+
     @patch("jobs.schedule.service.record_source_result")
     @patch("jobs.schedule.service._import_source")
     @patch("jobs.schedule.service.load_enabled_source_urls")
@@ -689,7 +707,7 @@ class SourcePageCacheTest(unittest.TestCase):
 
         result = _import_source(source.source_url, robots=AllowAllRobots())
 
-        extract.assert_called_once_with(source)
+        extract.assert_called_once_with(source, instructions=EXTRACTION_INSTRUCTIONS)
         self.assertFalse(result.llm_skipped)
         saved = save_cache.call_args.args[0]
         self.assertEqual(hash_document_text("新しい大会情報"), saved.content_hash)

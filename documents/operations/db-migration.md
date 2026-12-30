@@ -29,6 +29,8 @@ backend は起動の前に `python -m table_tennis_backend.common.migrate` を�
 | 0004 | `schedule_sources`（大会日程の参照サイト）。初期値として、2026-12 時点の収集元 6 件を登録する |
 | 0005 | `scheduled_matches.entry_deadline`（申込締切日） |
 | 0006 | `scheduled_matches.hidden`（日程の非表示） |
+| 0007 | `schedule_fetch_requests`（画面からのデータ読み込みの受付履歴） |
+| 0008 | `scheduled_matches.prefecture`（収集元に書かれた都道府県）と `schedule_venues`（調べた会場の所在地） |
 
 ## 新しい版を作る
 
