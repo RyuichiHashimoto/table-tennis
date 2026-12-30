@@ -3,6 +3,7 @@ import { Component, OnDestroy, OnInit } from '@angular/core';
 import { runtimeConfig } from '../../../../core/config/runtime-config';
 import { FormsModule } from '@angular/forms';
 import { Download, LucideAngularModule } from 'lucide-angular';
+import { ExternalLinkDirective } from '../../../../shared/ui/external-link/external-link.directive';
 import { AddIconComponent } from '../../../../shared/ui/icon-button/add-icon/add-icon.component';
 import { DeleteIconComponent } from '../../../../shared/ui/icon-button/delete-icon/delete-icon.component';
 import { EditIconComponent } from '../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
@@ -26,7 +27,7 @@ interface SiteForm {
 @Component({
   selector: 'app-tournament-settings-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, AddIconComponent, EditIconComponent, DeleteIconComponent, ConfirmModalComponent, StandardTableComponent, SiteAccordionComponent],
+  imports: [CommonModule, FormsModule, LucideAngularModule, ExternalLinkDirective, AddIconComponent, EditIconComponent, DeleteIconComponent, ConfirmModalComponent, StandardTableComponent, SiteAccordionComponent],
   templateUrl: './tournament-settings-page.component.html',
   styleUrl: './tournament-settings-page.component.css',
 })

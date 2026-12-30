@@ -4,6 +4,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { ChartNoAxesColumn, ClipboardList, LucideAngularModule } from 'lucide-angular';
 import { NavigationMenuComponent } from './core/components/navigation-menu/navigation-menu.component';
 import { ThemeService } from './core/services/theme.service';
+import { ExternalLinkConfirmComponent } from './shared/ui/external-link/external-link-confirm/external-link-confirm.component';
 
 @Component({
   selector: 'app-root',
@@ -15,6 +16,7 @@ import { ThemeService } from './core/services/theme.service';
     RouterLinkActive,
     LucideAngularModule,
     NavigationMenuComponent,
+    ExternalLinkConfirmComponent,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',

@@ -25,7 +25,7 @@
         <tbody>
           <tr *ngFor="let site of sites">
             <td class="site-name">{{ site.name }}</td>
-            <td><a [href]="site.url" target="_blank" rel="noopener">{{ site.url }}</a></td>
+            <td><a [href]="site.url" appExternalLink target="_blank" rel="noopener">{{ site.url }}</a></td>
             <td><button type="button" class="toggle" [class.active]="site.enabled" (click)="toggleEnabled(site)" [attr.aria-label]="site.name + 'の有効状態を切り替え'"><span></span></button><span class="toggle-label">{{ site.enabled ? '有効' : '無効' }}</span></td>
             <td>{{ lastFetched(site) }}</td>
             <td><span class="status-chip" [ngClass]="statusClass(site)" [attr.title]="statusTitle(site) || null">{{ status(site) }}</span></td>

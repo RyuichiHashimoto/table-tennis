@@ -16,7 +16,7 @@
     <div class="site-detail" [id]="'site-detail-' + site.id" [hidden]="!isOpen(site)">
       <dl>
         <dt>URL</dt>
-        <dd><a [href]="site.url" target="_blank" rel="noopener">{{ site.url }}</a></dd>
+        <dd><a [href]="site.url" appExternalLink target="_blank" rel="noopener">{{ site.url }}</a></dd>
         <dt>収集</dt>
         <dd class="enabled-row">
           <button

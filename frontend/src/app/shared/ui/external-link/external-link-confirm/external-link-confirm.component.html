@@ -1,0 +1,9 @@
+<app-confirm-modal
+  [open]="externalLink.pending !== null"
+  title="外部サイトへ移動"
+  [message]="externalLink.pending?.message ?? ''"
+  confirmLabel="開く"
+  cancelLabel="キャンセル"
+  (cancelled)="externalLink.cancel()"
+  (confirmed)="externalLink.confirm()"
+></app-confirm-modal>

@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { ChevronDown, Download, LucideAngularModule } from 'lucide-angular';
 import { DeleteIconComponent } from '../../../../../../shared/ui/icon-button/delete-icon/delete-icon.component';
+import { ExternalLinkDirective } from '../../../../../../shared/ui/external-link/external-link.directive';
 import { EditIconComponent } from '../../../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
 import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, isUnfetched, lastFetchedLabel } from '../../reference-site';
 
@@ -9,7 +10,7 @@ import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, isUnfe
 @Component({
   selector: 'app-site-accordion',
   standalone: true,
-  imports: [CommonModule, LucideAngularModule, EditIconComponent, DeleteIconComponent],
+  imports: [CommonModule, LucideAngularModule, ExternalLinkDirective, EditIconComponent, DeleteIconComponent],
   templateUrl: './site-accordion.component.html',
   styleUrl: './site-accordion.component.css',
 })
