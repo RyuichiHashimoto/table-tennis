@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -12,6 +12,10 @@ SourceKind = Literal["html", "pdf", "json", "p4match", "njsf", "ikeda"]
 EventStatus = Literal["scheduled", "cancelled", "postponed"]
 # tournament: 試合をする大会 / restricted: 参加者が市内在住者などに限られる大会 / other: 講習会・練習会など大会以外
 EventKind = Literal["tournament", "restricted", "other"]
+EventType = Literal["singles", "doubles", "team"]
+# 男女の条件。open: 男女を問わない / men: 男性だけで出られる部がある / mixed: 女性が必ず要る
+# women: 女性だけ / unknown: 書かれていない
+GenderRule = Literal["open", "men", "mixed", "women", "unknown"]
 ImportMode = Literal["url", "agent"]
 MAX_DISCOVERED_SOURCES = 10
 
@@ -28,10 +32,40 @@ class SourceDocument(BaseModel):
     fetched_at: datetime
 
 
-class ExtractedEvent(BaseModel):
-    """LLMまたはJSONソースから抽出した大会情報。"""
+def _require_all_properties(schema: dict[str, Any]) -> None:
+    """Structured Outputs は全項目を必須とし、既定値を書けないため、出力形式だけを合わせる。"""
+    for definition in schema["properties"].values():
+        definition.pop("default", None)
+    schema["required"] = list(schema["properties"])
+
+
+class EventFormat(BaseModel):
+    """大会の種目と参加の条件。不明な項目は、空または unknown。"""
 
     model_config = ConfigDict(extra="forbid")
+
+    event_types: list[EventType] = Field(default_factory=list)
+    # 団体戦の形式。試合順が分かれば「DSS」、本数だけなら「2D1S」
+    team_format: str = ""
+    # 団体戦の 1 チームの人数。「3〜6人」など
+    team_size: str = ""
+    gender_rule: GenderRule = "unknown"
+
+    @property
+    def event_format(self) -> EventFormat:
+        """種目と参加の条件だけを取り出す。"""
+        return EventFormat(**{name: getattr(self, name) for name in EventFormat.model_fields})
+
+    @property
+    def lacks_format(self) -> bool:
+        """種目か男女の条件が分からなければ True。"""
+        return not self.event_types or self.gender_rule == "unknown"
+
+
+class ExtractedEvent(EventFormat):
+    """LLMまたはJSONソースから抽出した大会情報。"""
+
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_require_all_properties)
 
     external_id: str | None
     title: str = Field(min_length=1)
@@ -106,7 +140,7 @@ class SourceDiscovery(BaseModel):
     sources: list[DiscoveredSource] = Field(max_length=MAX_DISCOVERED_SOURCES)
 
 
-class ScheduleRecord(BaseModel):
+class ScheduleRecord(EventFormat):
     """scheduled_matchesへ保存する正規化済みレコード。"""
 
     model_config = ConfigDict(extra="forbid")
@@ -126,7 +160,7 @@ class ScheduleRecord(BaseModel):
         return self.model_dump()
 
 
-class StoredSchedule(BaseModel):
+class StoredSchedule(EventFormat):
     """登録済みの大会のうち、同じ大会かどうかの判定と、値の引き継ぎに使う項目。"""
 
     model_config = ConfigDict(extra="forbid")

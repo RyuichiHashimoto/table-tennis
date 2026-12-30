@@ -1,4 +1,7 @@
 :host {
+  /* 明るい背景と暗い背景のどちらでも読める色 */
+  --type-singles: #2f7fd6;
+  --type-doubles: #b8690f;
   display: block;
   min-height: 0;
   height: 100%;
@@ -79,13 +82,20 @@
   cursor: default;
 }
 
-.hidden-schedules {
+.extra-sections {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
   margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 
-.hidden-schedules ul {
+.extra-sections section {
+  width: 100%;
+}
+
+.extra-sections ul {
   display: grid;
   gap: 8px;
   margin: 12px 0 0;
@@ -93,7 +103,7 @@
   list-style: none;
 }
 
-.hidden-schedules li {
+.extra-sections li {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -103,19 +113,19 @@
   border-radius: 8px;
 }
 
-.hidden-schedules li div {
+.extra-sections li div {
   display: grid;
   gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.hidden-schedules li span {
+.extra-sections li span {
   color: var(--text-sub);
   font-size: 12px;
 }
 
-.hidden-schedules li .ui-button {
+.extra-sections li .ui-button {
   flex: 0 0 auto;
 }
 
@@ -157,6 +167,45 @@
   color: var(--text-main);
   font-size: 12px;
   line-height: 1.45;
+}
+
+.match-info .provider {
+  color: var(--text-sub);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.type-chip {
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.type-chip.singles {
+  color: var(--type-singles);
+}
+
+.type-chip.doubles {
+  color: var(--type-doubles);
+}
+
+.type-chip.team {
+  color: var(--primary-deep);
+}
+
+.type-chip.unknown,
+.entry-note {
+  color: var(--text-sub);
 }
 
 .detail-link {

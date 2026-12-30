@@ -3,7 +3,7 @@ import math
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Boolean, Date, DateTime, Integer, Text, UniqueConstraint, and_, delete, or_, select, update
+from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, Text, UniqueConstraint, and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
@@ -28,6 +28,15 @@ class ScheduledMatch(Base):
     prefecture: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     competition: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    # singles / doubles / team の配列。不明なら空
+    event_types: Mapped[list[str]] = mapped_column(
+        JSON().with_variant(JSONB(), "postgresql"), nullable=False, server_default="[]"
+    )
+    # 団体戦の形式（DSS・2D1S など）と 1 チームの人数。不明なら空文字
+    team_format: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    team_size: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    # 男女の条件。open / men / mixed（女性が必要）/ women / unknown
+    gender_rule: Mapped[str] = mapped_column(Text, nullable=False, server_default="unknown")
     # NULL: 未設定（表示する） / true: 非表示 / false: 画面で表示に戻した（収集ジョブは非表示にしない）
     hidden: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
@@ -48,6 +57,9 @@ class ScheduleVenue(Base):
     evidence_url: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     looked_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
+
+# 大会の種目と参加の条件を表すカラム
+_FORMAT_FIELDS = ("event_types", "team_format", "team_size", "gender_rule")
 
 # 大会と、その会場の所在地を結び付ける条件
 _VENUE_JOIN = and_(
@@ -315,14 +327,18 @@ def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) 
     with Session(get_engine()) as session:
         is_hidden = ScheduledMatch.hidden.is_(True)
         statement = (
-            select(ScheduledMatch, ScheduleVenue)
+            select(ScheduledMatch, ScheduleVenue, ScheduleSource.name)
             .join(ScheduleSource, ScheduleSource.url == ScheduledMatch.provider_url)
             .outerjoin(ScheduleVenue, _VENUE_JOIN)
             .where(ScheduleSource.enabled.is_(True), is_hidden if hidden else ~is_hidden)
             .order_by(ScheduledMatch.starts_at.asc())
         )
         rows = session.execute(statement).all()
-        return [_serialize(row, venue) for row, venue in rows if is_schedule_visible(row.starts_at, row.entry_deadline, current)]
+        return [
+            _serialize(row, venue, provider_name)
+            for row, venue, provider_name in rows
+            if is_schedule_visible(row.starts_at, row.entry_deadline, current)
+        ]
 
 
 def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None:
@@ -335,7 +351,8 @@ def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None
         session.commit()
         session.refresh(row)
         venue = session.get(ScheduleVenue, (row.provider_url, row.venue, row.prefecture))
-        return _serialize(row, venue)
+        provider_name = session.scalar(select(ScheduleSource.name).where(ScheduleSource.url == row.provider_url))
+        return _serialize(row, venue, provider_name or "")
 
 
 def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
@@ -365,6 +382,7 @@ def fetch_stored_schedules(provider_url: str) -> list[dict[str, Any]]:
                 ScheduledMatch.starts_at,
                 ScheduledMatch.venue,
                 ScheduledMatch.entry_deadline,
+                *(getattr(ScheduledMatch, name) for name in _FORMAT_FIELDS),
             )
             .where(ScheduledMatch.provider_url == provider_url)
             .order_by(ScheduledMatch.id.asc())
@@ -378,7 +396,7 @@ def upsert_scheduled_matches(provider_url: str, events: list[dict[str, Any]]) ->
             values = {**event, "provider_url": provider_url, "fetched_at": func.now()}
             statement = insert(ScheduledMatch).values(**values).on_conflict_do_update(
                 constraint="scheduled_matches_provider_url_external_id_key",
-                set_={key: values[key] for key in ("title", "starts_at", "entry_deadline", "venue", "prefecture", "competition", "source_url", "fetched_at")},
+                set_={key: values[key] for key in ("title", "starts_at", "entry_deadline", "venue", "prefecture", "competition", "source_url", *_FORMAT_FIELDS, "fetched_at")},
             )
             session.execute(statement)
         session.commit()
@@ -489,7 +507,7 @@ def save_source_page(
         session.commit()
 
 
-def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None) -> dict[str, Any]:
+def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None, provider_name: str = "") -> dict[str, Any]:
     return {"id": row.id, "external_id": row.external_id, "title": row.title,
             "starts_at": row.starts_at.isoformat(),
             "entry_deadline": row.entry_deadline.isoformat() if row.entry_deadline else None,
@@ -499,5 +517,7 @@ def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None) -> dict[
             "city": venue.city if venue else "",
             "competition": row.competition, "source_url": row.source_url,
             "provider_url": row.provider_url,
+            "provider_name": provider_name,
+            **{name: getattr(row, name) for name in _FORMAT_FIELDS},
             "hidden": bool(row.hidden),
             "fetched_at": row.fetched_at.isoformat()}

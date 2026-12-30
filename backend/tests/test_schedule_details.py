@@ -16,10 +16,11 @@ def at(day: int, hour: int = 0) -> datetime:
     return datetime(2027, 2, day, hour, tzinfo=JST)
 
 
-def record(day: int = 7, hour: int = 0, venue: str = "", url: str = SOURCE + "a.pdf", title: str = "会長杯", deadline: date | None = None) -> ScheduleRecord:
+def record(day: int = 7, hour: int = 0, venue: str = "", url: str = SOURCE + "a.pdf", title: str = "会長杯", deadline: date | None = None, **update: object) -> ScheduleRecord:
     return ScheduleRecord(
         external_id=f"{day}-{title}", title=title, starts_at=at(day, hour), entry_deadline=deadline,
         venue=venue, competition="", source_url=url,
+        **update,
     )
 
 
@@ -80,6 +81,32 @@ class FillFromDetailsTest(unittest.TestCase):
             with self.subTest(expected=expected, events=len(events)):
                 self.assertEqual(expected, self.fill([item], events)[0][0].entry_deadline)
 
+    def test_fills_event_format(self) -> None:
+        detail = {"event_types": ["team"], "team_format": "DSS", "team_size": "3〜4人", "gender_rule": "men"}
+        filled, _, _ = self.fill([record()], [event(**detail)])
+        self.assertEqual(detail, filled[0].event_format.model_dump())
+        # 一覧で分かっている項目は変えない
+        filled, _, _ = self.fill([record(event_types=["singles"])], [event(**detail)])
+        self.assertEqual((["singles"], "", "men"), (filled[0].event_types, filled[0].team_format, filled[0].gender_rule))
+        # どの大会のものか決められないときは補わない
+        filled, _, _ = self.fill([record(title="市長杯")], [event(**detail), event(title="別の大会")])
+        self.assertEqual([], filled[0].event_types)
+        # 読めなかった回は、登録済みの値を残す
+        stored = StoredSchedule(external_id=record().external_id, title="会長杯", starts_at=at(7), **detail)
+        filled, _, _ = self.fill([record()], stored=[stored], error=RuntimeError("404"))
+        self.assertEqual(detail, filled[0].event_format.model_dump())
+
+    def test_keeps_stored_values_without_link(self) -> None:
+        """リンクが分からず要項を読めない回も、前に分かった値を残す。"""
+        item = record(url=SOURCE)
+        stored = StoredSchedule(
+            external_id=item.external_id, title="会長杯", starts_at=at(7, 9), venue="総合体育館",
+            event_types=["singles"], gender_rule="men",
+        )
+        filled, _, _ = self.fill([item], stored=[stored])
+        self.assertEqual([], self.read)
+        self.assertEqual(("総合体育館", ["singles"], "men"), (filled[0].venue, filled[0].event_types, filled[0].gender_rule))
+
     def test_ignores_other_dates_lessons_and_low_confidence(self) -> None:
         for other in (event(day=8), event(kind="other"), event(confidence=0.5)):
             filled, _, _ = self.fill([record()], [other])
@@ -110,9 +137,15 @@ class FillFromDetailsTest(unittest.TestCase):
 
     def test_reads_only_needed_pages(self) -> None:
         past = record().model_copy(update={"starts_at": datetime(2026, 12, 31, tzinfo=JST)})
-        for item in (record(hour=9, venue="体育館", deadline=date(2027, 1, 20)), past, record(url=SOURCE + "#a"), record(url="https://drive.google.com/x")):
+        known = {"event_types": ["singles"], "gender_rule": "men"}
+        complete = record(hour=9, venue="体育館", deadline=date(2027, 1, 20), **known)
+        for item in (complete, past, record(url=SOURCE + "#a"), record(url="https://drive.google.com/x")):
             self.fill([item])
             self.assertEqual([], self.read)
+        # 種目か男女の条件が分からないときは読む
+        for unknown in ({"event_types": []}, {"gender_rule": "unknown"}):
+            self.fill([complete.model_copy(update=unknown)])
+            self.assertEqual([SOURCE + "a.pdf"], self.read)
         for host in ("i2unet.com", "p4match.com"):
             self.fill([record(url=f"https://{host}/a")], source=f"https://{host}/")
             self.assertEqual([], self.read)

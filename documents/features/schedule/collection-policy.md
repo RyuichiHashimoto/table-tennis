@@ -46,7 +46,7 @@
 | `prefecture` | TEXT | 開催地の都道府県（`大阪府` / `兵庫県` / `京都府` / `奈良県` / `和歌山県`） |
 | `city` | TEXT | 開催地の市区町村。不明なら空文字 |
 | `entry_deadline` | DATE, NULL 可 | 申込締切日。**要項に主催者が書いた締切日**を入れる。所属協会ごとに異なる締切や「必着／消印有効」などの但し書きは `summary` に書く |
-| `event_types` | TEXT[] | 種目。`singles` / `doubles` / `team` の組み合わせ |
+| `event_types` | JSONB | 種目。`singles` / `doubles` / `team` の組み合わせ（版 0011 で追加済み） |
 | `status` | TEXT | 開催状態。`scheduled` / `cancelled` / `postponed` / `unlisted`（→ 4章） |
 | `postponed_to_id` | INTEGER, NULL 可 | 延期後の大会レコードの `id` |
 | `review_status` | TEXT | 確認状態。`approved` / `pending` / `rejected`（→ 6章） |

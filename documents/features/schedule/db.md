@@ -42,16 +42,22 @@ flowchart LR
   | `prefecture` | 収集元に書かれている開催地の都道府県。無ければ空文字 | （P4match・新日本スポーツ連盟の一覧、または `venue` の文字） |
   | `competition` | 大会区分・リーグ・カテゴリ。無ければ空文字 | `competition` / `league` / `category` |
   | `source_url` | イベント詳細の URL。無ければ `provider_url` と同じ | `url` / `source_url` / `link` |
+  | `event_types` | 種目の配列（`singles` / `doubles` / `team`）。不明なら空 | （大会名・区分・要項の文字） |
+  | `team_format` / `team_size` | 団体戦の形式（`DSS`・`2D1S`）と 1 チームの人数。不明なら空文字 | （同上） |
+  | `gender_rule` | 男女の条件。`mixed`（女性が必要）と `women` の大会は、画面の一覧から外す。不明なら `unknown` | （同上） |
   | `hidden` | 非表示の設定。NULL は未設定（表示する）、true は非表示、false は画面で表示に戻したもの。upsert では変えない | （画面・収集ジョブ） |
   | `fetched_at` | 最後に取得・更新した日時 | （DB の `now()`） |
 
 ### 約束ごと
 
-- **一意キーは `(provider_url, external_id)`。** 同じ組み合わせが再取得されたら、`title` / `starts_at` / `entry_deadline` / `venue` / `prefecture` / `competition` / `source_url` / `fetched_at` を上書きする（PostgreSQL の `ON CONFLICT DO UPDATE`）。
+- **一意キーは `(provider_url, external_id)`。** 同じ組み合わせが再取得されたら、`title` / `starts_at` / `entry_deadline` / `venue` / `prefecture` / `competition` / `source_url` / 種目などの 4 項目 / `fetched_at` を上書きする（PostgreSQL の `ON CONFLICT DO UPDATE`）。
 - **取得元から消えたイベントは削除されない。** refresh は upsert のみなので、中止・削除された予定は DB に残り続ける。
 - **`external_id` を合成した場合の注意:** 取得元が ID を持たないと詳細 URL・大会名・開催日・会場から ID を作る。HTML・PDF の取得元では、書き方が少し変わっても同じ行を更新するよう、保存の前に登録済みの大会と照合して ID を引き継ぐ（[二重登録の防止](../../../jobs/schedule/README.md#二重登録の防止登録済みの大会との照合)）。開催日が変わった場合は、別イベントとして新しい行が増える（古い行は残る）。
 - **日時はすべてタイムゾーン付き（TIMESTAMPTZ）。** 取得元の値にタイムゾーンが無い場合は UTC として扱う。
 - **テーブルの作成・変更は Alembic の版で行う**（[db-migration.md](../../operations/db-migration.md)）。backend の起動時に最新の版まで適用される。
+
+種目などの 4 項目は版 0011 で追加した。読み取り方は [jobs/schedule/README.md](../../../jobs/schedule/README.md#種目団体戦の形式男女の条件) を参照。
+既存の大会は不明として始まり、次の収集で埋まる。
 
 ## テーブル: `schedule_sources`
 
@@ -99,7 +105,6 @@ Web 検索で調べた会場の所在地（[調べ方](../../../jobs/schedule/RE
 
 ## 未解決・検討中
 
-以下の2点は [collection-policy.md](collection-policy.md) で方針を決定済み（未実装）。
+次の点は [collection-policy.md](collection-policy.md) で方針を決定済み（未実装）。
 
-- 画面にはシングル／ダブルス／団体の絞り込みがあるが、種目を表すカラムが無い。`event_type` などの追加を検討する。
 - 取得元から消えた予定の扱い（削除する／非表示フラグを付ける）。

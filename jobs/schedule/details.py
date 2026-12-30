@@ -1,4 +1,4 @@
-"""一覧に会場・開始時刻・申込締切日が無い大会を、リンク先（要項の PDF など）の情報で補う。
+"""一覧に会場・開始時刻・申込締切日・種目・男女の条件のどれかが無い大会を、リンク先（要項の PDF など）の情報で補う。
 
 リンク先で参加者が限られると分かった大会は、一覧から除く。大会名と開催日は変えない。リンク先に複数の大会が載っていることがあるため、開催日が同じものだけを使う。
 """
@@ -12,8 +12,9 @@ import unicodedata
 from urllib.parse import urldefrag, urlparse
 from zoneinfo import ZoneInfo
 
+from jobs.schedule.event_format import combine_formats, format_of_event, merge_formats
 from jobs.schedule.matching import same_title
-from jobs.schedule.schemas import ExtractedEvent, ScheduleRecord, SourcePageCache, StoredSchedule
+from jobs.schedule.schemas import EventFormat, ExtractedEvent, ScheduleRecord, SourcePageCache, StoredSchedule
 
 
 # 一覧だけで必要な情報がそろうため、リンク先を読まない収集元
@@ -41,7 +42,7 @@ def fill_from_details(
     now: datetime | None = None,
     sleep: Callable[[float], None] | None = None,
 ) -> tuple[list[ScheduleRecord], list[SourcePageCache], list[str]]:
-    """会場・開始時刻・申込締切日のどれかが無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
+    """会場・開始時刻・申込締切日・種目・男女の条件のどれかが無い今後の大会を補い、(大会の一覧, 記録する内容, エラー) を返す。
 
     読めなかった大会は、登録済みの値があればそれを残す。
     リンク先で参加者が市内在住者などに限られると分かった大会は、一覧に含めない。
@@ -54,9 +55,6 @@ def fill_from_details(
         and record.starts_at.astimezone(_TOKYO).date() >= today
         and _is_followable(source_url, record.source_url)
     ]
-    if not targets:
-        return records, [], []
-
     events_by_url: dict[str, list[ExtractedEvent]] = {}
     caches: list[SourcePageCache] = []
     errors: list[str] = []
@@ -77,6 +75,8 @@ def fill_from_details(
             if _is_restricted(record, events):
                 continue
             record = _fill_from_events(record, events)
+        # LLM がリンクを返さず要項を読めない回も、前に分かった値を空に戻さない
+        if _is_incomplete(record):
             record = _fill_from_stored(record, stored_by_id.get(record.external_id))
         filled.append(record)
     return filled, caches, errors
@@ -115,7 +115,12 @@ def _has_time(starts_at: datetime) -> bool:
 
 
 def _is_incomplete(record: ScheduleRecord) -> bool:
-    return not record.venue or not _has_time(record.starts_at) or record.entry_deadline is None
+    return (
+        not record.venue
+        or not _has_time(record.starts_at)
+        or record.entry_deadline is None
+        or record.lacks_format
+    )
 
 
 def _is_same_date(left: datetime, right: datetime) -> bool:
@@ -160,6 +165,9 @@ def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> S
         times = {min(times)}
     if same_named and deadlines:
         deadlines = {max(deadlines)}
+    # 別の大会の種目が混ざらないよう、大会名で決められないときは候補が 1 件のときだけ使う
+    if same_named or len(candidates) == 1:
+        record = fill_format(record, combine_formats(format_of_event(event) for event in same_named or candidates))
     # 候補の値が食い違い、どの大会のものか決められないときは補わない
     return _fill(
         record,
@@ -172,8 +180,14 @@ def _fill_from_events(record: ScheduleRecord, events: list[ExtractedEvent]) -> S
 def _fill_from_stored(record: ScheduleRecord, stored: StoredSchedule | None) -> ScheduleRecord:
     if stored is None or not _is_same_date(stored.starts_at, record.starts_at):
         return record
+    record = fill_format(record, stored.event_format)
     starts_at = stored.starts_at if _has_time(stored.starts_at) else None
     return _fill(record, stored.venue, starts_at, stored.entry_deadline)
+
+
+def fill_format(record: ScheduleRecord, known: EventFormat) -> ScheduleRecord:
+    """種目と参加の条件のうち、不明な項目だけを埋める。"""
+    return record.model_copy(update=merge_formats(record.event_format, known).model_dump())
 
 
 def _fill(
