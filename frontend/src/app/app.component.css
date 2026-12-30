@@ -222,3 +222,16 @@ button.warn {
     grid-template-columns: 1fr;
   }
 }
+
+.external-link-message {
+  margin: 0;
+  color: var(--text);
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.external-link-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--primary);
+}

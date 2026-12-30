@@ -32,8 +32,8 @@
                 <a
                   class="venue"
                   [href]="mapUrl(match)"
-                  (click)="externalLink.onLinkClick($event, 'Googleマップ')"
-                  (auxclick)="externalLink.onLinkClick($event, 'Googleマップ')"
+                  (click)="externalLink.onLinkClick($event, mapPrompt(match))"
+                  (auxclick)="externalLink.onLinkClick($event, mapPrompt(match))"
                   target="_blank"
                   rel="noopener noreferrer"
                   [attr.aria-label]="match.venue + ' ' + locationLabel(match) + 'をGoogleマップで見る'"
@@ -108,7 +108,9 @@
       tone="danger"
       (cancelled)="pendingHide = null"
       (confirmed)="confirmHide(match)"
-    ></app-confirm-modal>
+    >
+      <ui-eye-off-icon modal-icon [size]="24" color="var(--text-sub)" aria-hidden="true"></ui-eye-off-icon>
+    </app-confirm-modal>
   </div>
 
   <ng-template #emptyState>

@@ -1,4 +1,5 @@
 <app-modal [open]="open" [title]="title" (backdropClicked)="cancelled.emit()">
+  <ng-content select="[modal-icon]" ngProjectAs="[modal-icon]"></ng-content>
   <p modal-content>{{ message }}</p>
   <p modal-content class="modal-error-message" *ngIf="errorMessage">{{ errorMessage }}</p>
 

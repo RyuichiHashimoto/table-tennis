@@ -11,16 +11,17 @@ describe('ExternalLinkService', () => {
 
   it('確認してから開く', () => {
     service.request('https://example.com/a');
-    expect(service.pending?.message).toBe('外部サイト（example.com）を開きますか？');
+    expect(service.pending?.message).toBe('example.com\nこのサイトを開きますか？');
     expect(open).not.toHaveBeenCalled();
     service.confirm();
     expect(open).toHaveBeenCalledOnceWith('https://example.com/a', '_blank', 'noopener,noreferrer');
     expect(service.pending).toBeNull();
   });
 
-  it('名前を渡すと、その名前で確認する', () => {
-    service.request('https://www.google.com/maps/search/', 'Googleマップ');
-    expect(service.pending?.message).toBe('Googleマップを開きますか？');
+  it('タイトルと本文を渡すと、その内容で確認する', () => {
+    service.request('https://www.google.com/maps/search/', { title: 'Googleマップを開く？', message: '春季大会\n市民体育館' });
+    expect(service.pending?.title).toBe('Googleマップを開く？');
+    expect(service.pending?.message).toBe('春季大会\n市民体育館');
   });
 
   it('キャンセルしたら開かない', () => {

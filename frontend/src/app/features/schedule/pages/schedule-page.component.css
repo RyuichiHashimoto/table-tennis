@@ -292,6 +292,17 @@
     gap: 11px;
     padding: 14px 11px;
   }
+
+  /* 会場名が長くてもカードの幅を超えて広がらないようにする */
+  .match-info {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .venue span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 @media (max-width: 340px) {
