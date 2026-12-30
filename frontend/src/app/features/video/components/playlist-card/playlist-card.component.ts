@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
-import { ChevronDown, CirclePlay, Ellipsis, LucideAngularModule } from 'lucide-angular';
+import { ArrowUpRight, ChevronDown, CirclePlay, Ellipsis, LucideAngularModule } from 'lucide-angular';
 import { ExternalLinkService } from '../../../../core/services/external-link.service';
 import { PlaylistVideo, VideoPlaylist } from '../../../table-tennis/models/models';
 import { hasVersus } from '../../playlist-search';
@@ -29,6 +29,7 @@ export class PlaylistCardComponent implements OnChanges {
 
   readonly PlayIcon = CirclePlay;
   readonly MenuIcon = Ellipsis;
+  readonly ExternalIcon = ArrowUpRight;
   readonly ChevronIcon = ChevronDown;
   readonly hasVersus = hasVersus;
   readonly linkTitle = LINK_TITLE;
@@ -55,6 +56,11 @@ export class PlaylistCardComponent implements OnChanges {
 
   @HostListener('document:keydown.escape')
   closeMenu(): void {
+    this.menuOpen = false;
+  }
+
+  openPlaylist(event: MouseEvent): void {
+    this.externalLink.onLinkClick(event, { title: LINK_TITLE, message: this.playlist.title });
     this.menuOpen = false;
   }
 
