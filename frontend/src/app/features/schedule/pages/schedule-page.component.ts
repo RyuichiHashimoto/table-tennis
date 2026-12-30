@@ -1,3 +1,4 @@
+import { A11yModule } from '@angular/cdk/a11y';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -5,6 +6,7 @@ import { LucideAngularModule, Map as MapIcon } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
 import { ExternalLinkService } from '../../../core/services/external-link.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
+import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
 import { venueMapUrl } from './venue-map-url';
 
@@ -31,7 +33,7 @@ interface ScheduleGroup {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, LucideAngularModule, EyeOffIconComponent, SearchFilterBarComponent],
+  imports: [CommonModule, FormsModule, A11yModule, LucideAngularModule, ConfirmModalComponent, EyeOffIconComponent, SearchFilterBarComponent],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
@@ -40,6 +42,7 @@ export class SchedulePageComponent implements OnInit {
   matches: ScheduledMatch[] = [];
   hiddenMatches: ScheduledMatch[] = [];
   showHidden = false;
+  pendingHide: ScheduledMatch | null = null;
   updatingId: number | null = null;
   loading = false;
   error = '';
@@ -98,6 +101,15 @@ export class SchedulePageComponent implements OnInit {
   }
 
   formatDate(value: string): string { return this.formatDateLabel(value); }
+
+  hideMessage(match: ScheduledMatch): string {
+    return `「${match.title}」を非表示にしますか？\n「非表示にした日程」から表示に戻せます。`;
+  }
+
+  confirmHide(match: ScheduledMatch): void {
+    this.pendingHide = null;
+    void this.setHidden(match, true);
+  }
 
   /** 大会を非表示にする、または表示に戻す。 */
   async setHidden(match: ScheduledMatch, hidden: boolean): Promise<void> {

@@ -68,7 +68,7 @@
             [disabled]="updatingId !== null"
             [attr.aria-label]="match.title + 'を非表示にする'"
             title="非表示にする"
-            (click)="setHidden(match, true)"
+            (click)="pendingHide = match"
           >
             <ui-eye-off-icon [size]="17"></ui-eye-off-icon>
           </button>
@@ -97,6 +97,18 @@
       </li>
     </ul>
   </section>
+
+  <div *ngIf="pendingHide as match" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="pendingHide = null">
+    <app-confirm-modal
+      [open]="true"
+      title="日程を非表示"
+      [message]="hideMessage(match)"
+      confirmLabel="非表示にする"
+      tone="danger"
+      (cancelled)="pendingHide = null"
+      (confirmed)="confirmHide(match)"
+    ></app-confirm-modal>
+  </div>
 
   <ng-template #emptyState>
     <div class="empty-state" *ngIf="!loading">
