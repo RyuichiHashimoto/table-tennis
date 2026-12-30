@@ -6,7 +6,7 @@ import { ChartNoAxesColumn, ClipboardList, ExternalLink, LucideAngularModule } f
 import { NavigationMenuComponent } from './core/components/navigation-menu/navigation-menu.component';
 import { ExternalLinkService } from './core/services/external-link.service';
 import { ThemeService } from './core/services/theme.service';
-import { ConfirmModalComponent } from './shared/ui/modal/confirm-modal/confirm-modal.component';
+import { ModalComponent } from './shared/ui/modal/modal/modal.component';
 
 @Component({
   selector: 'app-root',
@@ -19,7 +19,7 @@ import { ConfirmModalComponent } from './shared/ui/modal/confirm-modal/confirm-m
     LucideAngularModule,
     NavigationMenuComponent,
     A11yModule,
-    ConfirmModalComponent,
+    ModalComponent,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',

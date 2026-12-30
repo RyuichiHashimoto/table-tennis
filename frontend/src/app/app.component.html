@@ -24,15 +24,14 @@
   </main>
 
   <div *ngIf="externalLink.pending as link" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="externalLink.cancel()">
-    <app-confirm-modal
-      [open]="true"
-      [title]="link.title"
-      [message]="link.message"
-      confirmLabel="外部サイトを開く"
-      (cancelled)="externalLink.cancel()"
-      (confirmed)="externalLink.confirm()"
-    >
+    <app-modal [open]="true" [title]="link.title" (backdropClicked)="externalLink.cancel()">
       <lucide-icon modal-icon class="external-link-icon" [img]="ExternalLinkIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
-    </app-confirm-modal>
+      <p modal-content class="external-link-message">{{ link.message }}</p>
+
+      <ng-container modal-actions>
+        <button type="button" class="ui-button" (click)="externalLink.cancel()">キャンセル</button>
+        <button type="button" class="ui-button btn-primary" (click)="externalLink.confirm()">外部サイトを開く</button>
+      </ng-container>
+    </app-modal>
   </div>
 </div>

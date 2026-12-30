@@ -13,7 +13,7 @@ export interface ExternalLinkRequest extends ExternalLinkPrompt {
 const ALLOWED_PROTOCOLS: ReadonlyArray<string> = ['http:', 'https:'];
 const MIDDLE_BUTTON = 1;
 
-/** 外部サイトを開く前の確認を受け付ける。確認画面には、AppComponent に置いた既存の app-confirm-modal を使う。 */
+/** 外部サイトを開く前の確認を受け付ける。確認画面には、AppComponent に置いた既存の app-modal を使う。 */
 @Injectable({ providedIn: 'root' })
 export class ExternalLinkService {
   pending: ExternalLinkRequest | null = null;
