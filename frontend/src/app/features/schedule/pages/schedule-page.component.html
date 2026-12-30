@@ -23,8 +23,6 @@
       <div class="match-list">
         <div class="schedule-item" *ngFor="let match of group.matches">
           <div class="schedule-card">
-            <time [attr.datetime]="match.starts_at">{{ formatTime(match.starts_at) }}</time>
-
             <div class="match-info">
               <h3>{{ match.title }}</h3>
               <p *ngIf="match.competition">{{ match.competition }}</p>

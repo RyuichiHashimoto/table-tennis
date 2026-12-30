@@ -84,14 +84,6 @@ export class SchedulePageComponent implements OnInit {
 
   async ngOnInit(): Promise<void> { await this.load(); }
 
-  formatTime(value: string): string {
-    return new Intl.DateTimeFormat('ja-JP', {
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: false,
-    }).format(new Date(value));
-  }
-
   mapUrl(match: ScheduledMatch): string { return venueMapUrl(match.venue, match.prefecture + match.city); }
 
   mapPrompt(match: ScheduledMatch): ExternalLinkPrompt {
