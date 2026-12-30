@@ -495,5 +495,6 @@ def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None) -> dict[
             "prefecture": row.prefecture or (venue.prefecture if venue else ""),
             "city": venue.city if venue else "",
             "competition": row.competition, "source_url": row.source_url,
+            "provider_url": row.provider_url,
             "hidden": bool(row.hidden),
             "fetched_at": row.fetched_at.isoformat()}
