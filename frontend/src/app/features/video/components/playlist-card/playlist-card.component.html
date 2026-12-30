@@ -40,6 +40,16 @@
         <lucide-icon [img]="MenuIcon" [size]="20" aria-hidden="true"></lucide-icon>
       </button>
       <div class="menu-items" *ngIf="menuOpen">
+        <a
+          [href]="playlist.url"
+          (click)="openPlaylist($event)"
+          (auxclick)="openPlaylist($event)"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          YouTubeで開く
+          <lucide-icon [img]="ExternalIcon" [size]="16" aria-hidden="true"></lucide-icon>
+        </a>
         <button type="button" [disabled]="refreshing" (click)="choose(refreshRequested)">動画を更新</button>
         <button type="button" (click)="choose(editRequested)">編集</button>
         <button type="button" class="danger" (click)="choose(deleteRequested)">削除</button>
@@ -67,13 +77,5 @@
         </a>
       </li>
     </ul>
-    <a
-      class="playlist-link"
-      [href]="playlist.url"
-      (click)="externalLink.onLinkClick($event, { title: linkTitle, message: playlist.title })"
-      (auxclick)="externalLink.onLinkClick($event, { title: linkTitle, message: playlist.title })"
-      target="_blank"
-      rel="noopener noreferrer"
-    >YouTubeで再生リストを開く</a>
   </div>
 </article>
