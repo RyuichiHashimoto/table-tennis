@@ -308,6 +308,7 @@ def is_schedule_visible(starts_at: datetime, entry_deadline: date | None, today:
 def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) -> list[dict[str, Any]]:
     """表示する大会を開始日時の順に返す。申込や開催の日を過ぎた大会は除く（DB には残す）。
 
+    参照サイトを無効にした・削除した大会も除く。URL を変えたサイトの大会が、新旧の両方で出るのを防ぐため。
     hidden が True なら、代わりに非表示にした大会を返す。
     """
     current = today or datetime.now(JST).date()
@@ -315,8 +316,9 @@ def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) 
         is_hidden = ScheduledMatch.hidden.is_(True)
         statement = (
             select(ScheduledMatch, ScheduleVenue)
+            .join(ScheduleSource, ScheduleSource.url == ScheduledMatch.provider_url)
             .outerjoin(ScheduleVenue, _VENUE_JOIN)
-            .where(is_hidden if hidden else ~is_hidden)
+            .where(ScheduleSource.enabled.is_(True), is_hidden if hidden else ~is_hidden)
             .order_by(ScheduledMatch.starts_at.asc())
         )
         rows = session.execute(statement).all()
