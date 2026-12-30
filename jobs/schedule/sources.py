@@ -21,6 +21,11 @@ from jobs.schedule.schemas import SourceDocument, SourceKind
 DEFAULT_TIMEOUT_SEC = 30
 DEFAULT_MAX_BYTES = 8 * 1024 * 1024
 USER_AGENT = "TT-Analyzer-Schedule/1.0"
+# HTML の文字コードの宣言を探す範囲（先頭からのバイト数）
+META_CHARSET_SCAN_BYTES = 4096
+_META_CHARSET = re.compile(rb"<meta\b[^>]*?\bcharset\s*=\s*[\"']?\s*([A-Za-z0-9_.:-]+)", re.IGNORECASE)
+# 機種依存文字（①・㈱ など）も読めるよう、Shift_JIS は上位互換の cp932 で読む
+_SHIFT_JIS_NAMES = {"shift_jis", "shift-jis", "sjis", "x-sjis", "ms_kanji", "windows-31j"}
 
 
 class SourceFetchError(RuntimeError):
@@ -100,6 +105,7 @@ def fetch_source(
         with opener.open(request, timeout=timeout_sec) as response:  # noqa: S310 - 接続前とリダイレクト時に検査する
             _validate_source_url(response.geturl(), allowed_domains)
             content_type = response.headers.get_content_type().lower()
+            header_charset = response.headers.get_content_charset()
             raw = response.read(max_bytes + 1)
     except Exception as exc:
         raise SourceFetchError(f"failed to fetch source: {exc}") from exc
@@ -109,7 +115,7 @@ def fetch_source(
 
     kind = _detect_kind(source_url, content_type)
     try:
-        text = _extract_text(raw, kind, source_url)
+        text = _extract_text(raw, kind, source_url, header_charset)
     except Exception as exc:
         raise SourceFetchError(f"failed to read {kind} source: {exc}") from exc
     if not text.strip():
@@ -177,12 +183,51 @@ def _detect_kind(source_url: str, content_type: str) -> SourceKind:
     return "html"
 
 
-def _extract_text(raw: bytes, kind: SourceKind, source_url: str) -> str:
+def _decode_text(raw: bytes, kind: SourceKind, header_charset: str | None = None) -> str:
+    """UTF-8、HTTPヘッダー、HTMLのmetaの順に、誤りなく読める文字コードで読む。
+
+    UTF-8 の本文は Shift_JIS などでも偶然読めて文字化けすることがあるが、逆はほぼ起きないので UTF-8 を先に試す。
+    どれでも誤りが出る場合は、宣言された文字コードで読み、読めない文字だけを置き換える。
+    """
+    declared = [header_charset]
+    if kind != "json":
+        meta = _META_CHARSET.search(raw[:META_CHARSET_SCAN_BYTES])
+        declared.append(meta.group(1).decode("ascii") if meta else None)
+    declared_encodings = [encoding for name in declared if (encoding := _usable_encoding(name))]
+    # ISO-2022-JP は ESC と ASCII だけで書かれ、UTF-8 としても読めてしまうので、宣言を先に試す
+    if b"\x1b" in raw:
+        candidates = [*declared_encodings, "utf-8"]
+    else:
+        candidates = ["utf-8", *declared_encodings]
+
+    for encoding in candidates:
+        try:
+            return raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode((declared_encodings or ["utf-8"])[0], errors="replace")
+
+
+def _usable_encoding(name: str | None) -> str | None:
+    """宣言された文字コード名を Python で使える名前にする。使えない名前なら None。"""
+    if not name:
+        return None
+    normalized = name.strip().lower()
+    if normalized in _SHIFT_JIS_NAMES:
+        return "cp932"
+    try:
+        "".encode(normalized)
+    except (LookupError, ValueError):
+        return None
+    return normalized
+
+
+def _extract_text(raw: bytes, kind: SourceKind, source_url: str, header_charset: str | None = None) -> str:
     if kind == "pdf":
         reader = PdfReader(BytesIO(raw))
         return "\n\n".join(page.extract_text() or "" for page in reader.pages)
 
-    decoded = raw.decode("utf-8", errors="replace")
+    decoded = _decode_text(raw, kind, header_charset)
     # JSON と P4match・新日本スポーツ連盟の一覧は、LLM を使わずに変換するので元の文字列のまま渡す
     if kind in {"json", "p4match", "njsf"}:
         return decoded
