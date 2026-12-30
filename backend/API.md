@@ -24,6 +24,10 @@ docker compose up api
 - `POST /videos/info` (YouTube の動画の URL だけを受け付ける)
 - `POST /videos/download` (同上)
 - `POST /videos/segments/save`
+- `GET /video-playlists`
+- `POST /video-playlists` (YouTube の再生リストの URL だけを受け付ける)
+- `PUT /video-playlists/{playlist_id}` (同上)
+- `DELETE /video-playlists/{playlist_id}`
 - `POST /analysis/extract-match-segments`
 - `POST /analysis/detect-set-boundaries`
 - `POST /clips/export-segments`

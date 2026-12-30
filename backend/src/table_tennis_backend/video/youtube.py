@@ -1,4 +1,4 @@
-"""動画の取得元を YouTube の動画だけに制限する。"""
+"""受け取った URL を、YouTube の動画と再生リストだけに制限する。"""
 
 from __future__ import annotations
 
@@ -10,10 +10,12 @@ WATCH_HOSTS = frozenset({"youtube.com", "www.youtube.com", "m.youtube.com", "mus
 # /shorts/{動画ID} のように、パスに動画 ID を書く形式
 VIDEO_PATH_PREFIXES = frozenset({"shorts", "live", "embed"})
 _VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+# 利用者が作った再生リストの ID は PL で始まる。「後で見る」(WL) やミックスリスト (RD…) は、ほかの人が開けないため除く
+_PLAYLIST_ID = re.compile(r"PL[A-Za-z0-9_-]{10,}")
 
 
 class UnsupportedVideoUrlError(ValueError):
-    """YouTube の動画の URL ではない。"""
+    """YouTube の動画または再生リストの URL ではない。"""
 
 
 def youtube_watch_url(url: str) -> str:
@@ -38,3 +40,20 @@ def youtube_watch_url(url: str) -> str:
     if not _VIDEO_ID.fullmatch(video_id):
         raise UnsupportedVideoUrlError("only YouTube video URLs are supported")
     return f"https://www.youtube.com/watch?v={video_id}"
+
+
+def youtube_playlist_url(url: str) -> str:
+    """YouTube の再生リストの URL を検査し、再生リスト ID から組み立て直した URL を返す。
+
+    再生リスト内の動画の URL（watch?v=…&list=…）も受け付ける。
+    """
+    message = "only YouTube playlist URLs are supported"
+    try:
+        parsed = urlparse(url.strip())
+        is_youtube = parsed.scheme in {"http", "https"} and parsed.hostname in WATCH_HOSTS | {SHORT_HOST}
+    except ValueError as exc:
+        raise UnsupportedVideoUrlError(message) from exc
+    playlist_id = parse_qs(parsed.query).get("list", [""])[0] if is_youtube else ""
+    if not _PLAYLIST_ID.fullmatch(playlist_id):
+        raise UnsupportedVideoUrlError(message)
+    return f"https://www.youtube.com/playlist?list={playlist_id}"

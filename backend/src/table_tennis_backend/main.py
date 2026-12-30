@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from table_tennis_backend.common.logging_config import setup_logging
 from table_tennis_backend.match.router import router as match_router
 from table_tennis_backend.video.router import router as video_router
+from table_tennis_backend.video.playlist_router import router as playlist_router
 from table_tennis_backend.schedule.router import router as schedule_router
 
 setup_logging()
@@ -31,6 +32,7 @@ app.add_middleware(
 
 app.include_router(match_router)
 app.include_router(video_router)
+app.include_router(playlist_router)
 app.include_router(schedule_router)
 
 

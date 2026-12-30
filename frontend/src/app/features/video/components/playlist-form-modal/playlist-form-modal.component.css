@@ -1,0 +1,27 @@
+.playlist-form {
+  display: grid;
+  gap: 16px;
+}
+
+.playlist-form label {
+  display: grid;
+  gap: 8px;
+}
+
+.playlist-form label span {
+  color: var(--text-strong);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.form-error {
+  margin: -8px 0 0;
+  color: var(--danger);
+  font-size: var(--font-size-label);
+}
+
+.form-hint {
+  margin: 0;
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+}

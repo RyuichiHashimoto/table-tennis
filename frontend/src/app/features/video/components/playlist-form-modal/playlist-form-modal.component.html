@@ -1,0 +1,38 @@
+<div cdkTrapFocus cdkTrapFocusAutoCapture>
+  <app-modal [open]="true" [title]="playlist ? '大会動画を編集' : '大会動画を追加'" (backdropClicked)="cancel()">
+    <form modal-content id="playlist-form" class="playlist-form" (ngSubmit)="submit()">
+      <label>
+        <span>YouTubeのURL（必須）</span>
+        <input
+          class="ui-input"
+          type="text"
+          inputmode="url"
+          name="url"
+          maxlength="2000"
+          placeholder="https://www.youtube.com/playlist?list=…"
+          autocomplete="off"
+          [attr.aria-invalid]="!!errorMessage"
+          aria-describedby="playlist-form-error"
+          [(ngModel)]="url"
+        />
+      </label>
+      <p id="playlist-form-error" class="form-error" role="alert" [hidden]="!errorMessage">{{ errorMessage }}</p>
+      <p class="form-hint" *ngIf="!playlist">大会名・サムネイル・日付（最初の動画の公開日）は、YouTubeから取得します。</p>
+      <ng-container *ngIf="playlist">
+        <label>
+          <span>大会名</span>
+          <input class="ui-input" type="text" name="title" maxlength="200" placeholder="空欄ならYouTubeのタイトルを使います" [(ngModel)]="title" />
+        </label>
+        <label>
+          <span>日付（空欄なら最初の動画の公開日）</span>
+          <input class="ui-input" type="date" name="heldOn" [(ngModel)]="heldOn" />
+        </label>
+      </ng-container>
+    </form>
+
+    <ng-container modal-actions>
+      <button type="button" class="ui-button" (click)="cancel()">キャンセル</button>
+      <button type="submit" form="playlist-form" class="ui-button btn-primary" [disabled]="!canSave">{{ submitLabel }}</button>
+    </ng-container>
+  </app-modal>
+</div>
