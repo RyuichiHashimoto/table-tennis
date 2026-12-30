@@ -72,6 +72,11 @@ exec-frontend:
 
 ## ------------------  公開用 (docker-compose.prod.yaml)  ------------------
 
+# 開発用 PC で実行する。開発用 DB の有効な参照サイトを公開用の一覧に書き出し、タグを付ける（push は手動）
+# 例: make release VERSION=0.2.0
+release:
+	./scripts/release.sh $(VERSION)
+
 # 例: make prod-deploy VERSION=0.2.0  (古いタグを指定すればロールバックになる)
 prod-deploy:
 	./scripts/deploy-prod.sh $(VERSION)

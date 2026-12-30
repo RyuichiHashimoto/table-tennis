@@ -168,6 +168,30 @@ def delete_schedule_source(source_id: int) -> bool:
         return bool(result.rowcount)
 
 
+def sync_schedule_sources(sources: list[dict[str, str]]) -> None:
+    """参照サイトを渡された一覧に合わせる。一覧に無いサイトは、取得結果を残すため消さずに無効にする。"""
+    with Session(get_engine()) as session:
+        rows = {row.url: row for row in session.scalars(select(ScheduleSource)).all()}
+        for source in sources:
+            row = rows.pop(source["url"], None)
+            if row is None:
+                session.add(ScheduleSource(**source, enabled=True))
+                continue
+            _set_changed(row, {**source, "enabled": True})
+        for row in rows.values():
+            _set_changed(row, {"enabled": False})
+        session.commit()
+
+
+def _set_changed(row: ScheduleSource, values: dict[str, Any]) -> None:
+    """値が変わる項目があるときだけ、更新日時とともに書き換える。"""
+    if all(getattr(row, key) == value for key, value in values.items()):
+        return
+    for key, value in values.items():
+        setattr(row, key, value)
+    row.updated_at = func.now()
+
+
 def record_schedule_source_result(
     url: str,
     *,

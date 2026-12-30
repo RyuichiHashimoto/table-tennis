@@ -32,12 +32,15 @@ interface SiteForm {
   styleUrl: './tournament-settings-page.component.css',
 })
 export class TournamentSettingsPageComponent implements OnInit, OnDestroy {
-  readonly emptySitesMessage = '収集元サイトがありません。「追加」から登録してください。';
+  /** 公開用では収集元を固定しているため、変更の操作を出さない（API も 403 で断る） */
+  readonly editable = !runtimeConfig.isPublic;
+  readonly emptySitesMessage = this.editable
+    ? '収集元サイトがありません。「追加」から登録してください。'
+    : '収集元サイトがありません。';
   readonly status = fetchStatus;
   readonly statusClass = fetchStatusClass;
   readonly statusTitle = fetchResultDetail;
   readonly lastFetched = lastFetchedLabel;
-  readonly isUnfetched = isUnfetched;
   readonly DownloadIcon = Download;
 
   sites: ReferenceSite[] = [];
@@ -55,6 +58,15 @@ export class TournamentSettingsPageComponent implements OnInit, OnDestroy {
   private destroyed = false;
 
   constructor(readonly externalLink: ExternalLinkService) {}
+
+  /** 操作の列に出すボタンがあるか */
+  get hasActions(): boolean {
+    return this.editable || this.sites.some((site) => this.canShowFetch(site));
+  }
+
+  canShowFetch(site: ReferenceSite): boolean {
+    return isUnfetched(site) && (this.editable || site.enabled);
+  }
 
   async ngOnInit(): Promise<void> {
     await this.loadSites();

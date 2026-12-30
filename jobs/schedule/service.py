@@ -10,6 +10,13 @@ from typing import cast
 from urllib.parse import urljoin, urlparse
 from zoneinfo import ZoneInfo
 
+from jobs.schedule.approved_sources import (
+    ApprovedSourcesError,
+    approved_domains,
+    approved_urls,
+    load_approved_sources,
+    sources_locked,
+)
 from jobs.schedule.crawler import parse_json_schedule
 from jobs.schedule.details import fill_from_details
 from jobs.schedule.discoverer import discover_sources
@@ -94,7 +101,15 @@ def run_schedule_import(
         raise ValueError("mode must be url or agent")
     domains = allowed_domains if allowed_domains is not None else configured_allowed_domains()
 
-    if selected_mode == "url":
+    source_domains = domains if selected_mode == "agent" else None
+    if sources_locked():
+        # 公開用。DB を書き換えられても別のサイトへアクセスしないよう、イメージ内の一覧だけを使う
+        if selected_mode == "agent":
+            raise ApprovedSourcesError("agent mode cannot be used while schedule sources are locked")
+        approved = load_approved_sources()
+        urls = approved_urls(source_urls, approved)
+        source_domains = approved_domains(approved)
+    elif selected_mode == "url":
         # URL を渡されなければ、設定画面で登録した有効な参照サイトを使う
         urls = source_urls if source_urls is not None else load_enabled_source_urls()
         if not urls:
@@ -114,7 +129,6 @@ def run_schedule_import(
             urls = [source.url for source in discover_sources(search_prompt, allowed_domains=domains)]
             if not urls:
                 raise RuntimeError("agent mode did not discover any verifiable source URLs")
-        source_domains = domains if selected_mode == "agent" else None
         # robots.txt はサイトごとに 1 回の実行で 1 度だけ取得する
         robots = RobotsChecker(allowed_domains=source_domains)
         results = []

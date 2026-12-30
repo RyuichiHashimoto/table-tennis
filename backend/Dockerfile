@@ -51,5 +51,11 @@ COPY --from=jobs . ./jobs
 
 ENV PATH="/app/.venv/bin:/root/.local/bin:${PATH}"
 
+# 日程の収集元を、イメージに含めた一覧（jobs/schedule/approved_sources.json）に固定する
+ENV SCHEDULE_SOURCES_LOCKED=true
+# 一覧が無い・壊れているときはビルドを失敗させ、デプロイしない
+RUN python -c "from jobs.schedule.approved_sources import load_approved_sources; load_approved_sources()"
+
 # 起動前に DB を最新の版へ進める（失敗したら backend を起動しない）
-CMD ["sh", "-c", "python -m table_tennis_backend.common.migrate && exec uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000"]
+# 参照サイトの反映は画面の表示を合わせるためのもので、失敗しても起動する（収集時に一覧と照合する）
+CMD ["sh", "-c", "python -m table_tennis_backend.common.migrate && { python -m jobs.schedule.sync_sources || true; } && exec uvicorn table_tennis_backend.main:app --host 0.0.0.0 --port 8000"]

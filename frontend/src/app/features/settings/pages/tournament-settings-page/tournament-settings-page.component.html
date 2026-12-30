@@ -2,7 +2,7 @@
   <section class="settings-card ui-card">
     <div class="section-head">
       <h4>日程の収集元サイト</h4>
-      <button type="button" class="ui-button add-button" (click)="openCreate()">
+      <button *ngIf="editable" type="button" class="ui-button add-button" (click)="openCreate()">
         <ui-add-icon [size]="16"></ui-add-icon>追加
       </button>
     </div>
@@ -12,6 +12,7 @@
     <app-site-accordion
       class="mobile-only"
       [sites]="sites"
+      [editable]="editable"
       [empty]="!loading && sites.length === 0"
       [emptyMessage]="emptySitesMessage"
       (enabledToggled)="toggleEnabled($event)"
@@ -21,17 +22,17 @@
     ></app-site-accordion>
     <ui-standard-table class="desktop-only" [empty]="!loading && sites.length === 0" [emptyMessage]="emptySitesMessage">
       <table class="ui-table sites-table">
-        <thead><tr><th>サイト</th><th>URL</th><th>収集</th><th>最終取得</th><th>取得状態</th><th>操作</th></tr></thead>
+        <thead><tr><th>サイト</th><th>URL</th><th>収集</th><th>最終取得</th><th>取得状態</th><th *ngIf="hasActions">操作</th></tr></thead>
         <tbody>
           <tr *ngFor="let site of sites">
             <td class="site-name">{{ site.name }}</td>
             <td><a [href]="site.url" (click)="externalLink.onLinkClick($event)" (auxclick)="externalLink.onLinkClick($event)" target="_blank" rel="noopener">{{ site.url }}</a></td>
-            <td><button type="button" class="toggle" [class.active]="site.enabled" (click)="toggleEnabled(site)" [attr.aria-label]="site.name + 'の有効状態を切り替え'"><span></span></button><span class="toggle-label">{{ site.enabled ? '有効' : '無効' }}</span></td>
+            <td><button *ngIf="editable" type="button" class="toggle" [class.active]="site.enabled" (click)="toggleEnabled(site)" [attr.aria-label]="site.name + 'の有効状態を切り替え'"><span></span></button><span class="toggle-label">{{ site.enabled ? '有効' : '無効' }}</span></td>
             <td>{{ lastFetched(site) }}</td>
             <td><span class="status-chip" [ngClass]="statusClass(site)" [attr.title]="statusTitle(site) || null">{{ status(site) }}</span></td>
-            <td><div class="row-actions">
+            <td *ngIf="hasActions"><div class="row-actions">
               <button
-                *ngIf="isUnfetched(site)"
+                *ngIf="canShowFetch(site)"
                 type="button"
                 class="ui-button ui-button-sm fetch-action"
                 [disabled]="site.fetching || !site.enabled"
@@ -39,8 +40,8 @@
                 [attr.aria-label]="site.name + 'のデータ読み込み'"
                 (click)="fetchSite(site)"
               ><lucide-icon [img]="DownloadIcon" [size]="16" aria-hidden="true"></lucide-icon>{{ site.fetching ? '取得中…' : 'データ読み込み' }}</button>
-              <button type="button" class="ui-button ui-button-sm icon-action" aria-label="編集" (click)="openEdit(site)"><ui-edit-icon [size]="16"></ui-edit-icon></button>
-              <button type="button" class="ui-button ui-button-sm ui-button-danger icon-action" aria-label="削除" (click)="pendingDelete = site"><ui-delete-icon [size]="16"></ui-delete-icon></button>
+              <button *ngIf="editable" type="button" class="ui-button ui-button-sm icon-action" aria-label="編集" (click)="openEdit(site)"><ui-edit-icon [size]="16"></ui-edit-icon></button>
+              <button *ngIf="editable" type="button" class="ui-button ui-button-sm ui-button-danger icon-action" aria-label="削除" (click)="pendingDelete = site"><ui-delete-icon [size]="16"></ui-delete-icon></button>
             </div></td>
           </tr>
         </tbody>

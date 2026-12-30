@@ -2,6 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, ElementRef, HostListener, ViewChild } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { LucideAngularModule, Menu, X } from 'lucide-angular';
+import { runtimeConfig } from '../../config/runtime-config';
 
 type NavigationMenuItem = {
   path: string;
@@ -22,7 +23,7 @@ export class NavigationMenuComponent {
     { path: '/settings/tags', label: 'タグ設定' },
     { path: '/settings/tournaments', label: '大会日程設定' },
     { path: '/settings/display', label: '表示設定' },
-    { path: '/developer', label: 'デバッグ' },
+    ...(runtimeConfig.isPublic ? [] : [{ path: '/developer', label: 'デバッグ' }]),
   ];
 
   isOpen = false;
