@@ -1,8 +1,13 @@
 import { Injectable } from '@angular/core';
 
-export interface ExternalLinkRequest {
-  url: string;
+/** 確認画面に出すタイトルと本文 */
+export interface ExternalLinkPrompt {
+  title: string;
   message: string;
+}
+
+export interface ExternalLinkRequest extends ExternalLinkPrompt {
+  url: string;
 }
 
 const ALLOWED_PROTOCOLS: ReadonlyArray<string> = ['http:', 'https:'];
@@ -14,21 +19,22 @@ export class ExternalLinkService {
   pending: ExternalLinkRequest | null = null;
 
   /** リンクの click / auxclick から呼ぶ。そのまま開くのを止めて、確認画面を出す。 */
-  onLinkClick(event: MouseEvent, siteLabel = ''): void {
+  onLinkClick(event: MouseEvent, prompt?: ExternalLinkPrompt): void {
     // auxclick は右クリックでも起きるので、中央ボタンだけを扱う
     if (event.type === 'auxclick' && event.button !== MIDDLE_BUTTON) return;
     event.preventDefault();
-    this.request((event.currentTarget as HTMLAnchorElement).href, siteLabel);
+    this.request((event.currentTarget as HTMLAnchorElement).href, prompt);
   }
 
-  /** 確認画面を出す。siteLabel を省くとドメインを表示する。 */
-  request(url: string, siteLabel = ''): void {
+  /** 確認画面を出す。prompt を省くとドメインを表示する。 */
+  request(url: string, prompt?: ExternalLinkPrompt): void {
     const target = this.parse(url);
     // http(s) 以外（javascript: など）は開かない
     if (!target) return;
     this.pending = {
       url: target.href,
-      message: `${siteLabel || target.hostname}\nこのサイトを開きますか？`,
+      title: prompt?.title ?? '外部サイトへ移動',
+      message: prompt?.message ?? `${target.hostname}\nこのサイトを開きますか？`,
     };
   }
 

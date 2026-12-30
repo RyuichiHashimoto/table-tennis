@@ -26,7 +26,7 @@
   <div *ngIf="externalLink.pending as link" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="externalLink.cancel()">
     <app-confirm-modal
       [open]="true"
-      title="外部サイトへ移動"
+      [title]="link.title"
       [message]="link.message"
       confirmLabel="外部サイトを開く"
       (cancelled)="externalLink.cancel()"

@@ -18,9 +18,10 @@ describe('ExternalLinkService', () => {
     expect(service.pending).toBeNull();
   });
 
-  it('名前を渡すと、その名前で確認する', () => {
-    service.request('https://www.google.com/maps/search/', 'Googleマップ');
-    expect(service.pending?.message).toBe('Googleマップ\nこのサイトを開きますか？');
+  it('タイトルと本文を渡すと、その内容で確認する', () => {
+    service.request('https://www.google.com/maps/search/', { title: 'Googleマップを開く？', message: '春季大会\n市民体育館' });
+    expect(service.pending?.title).toBe('Googleマップを開く？');
+    expect(service.pending?.message).toBe('春季大会\n市民体育館');
   });
 
   it('キャンセルしたら開かない', () => {

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { runtimeConfig } from '../../../core/config/runtime-config';
-import { ExternalLinkService } from '../../../core/services/external-link.service';
+import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/external-link.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
@@ -93,6 +93,10 @@ export class SchedulePageComponent implements OnInit {
   }
 
   mapUrl(match: ScheduledMatch): string { return venueMapUrl(match.venue, match.prefecture + match.city); }
+
+  mapPrompt(match: ScheduledMatch): ExternalLinkPrompt {
+    return { title: 'Googleマップを開く？', message: `${match.title}\n${match.venue}` };
+  }
 
   locationLabel(match: ScheduledMatch): string {
     return [match.prefecture, match.city].filter(Boolean).join(' ') || '所在地不明';
