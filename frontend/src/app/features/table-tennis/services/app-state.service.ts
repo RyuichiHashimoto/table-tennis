@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { runtimeConfig } from '../../../core/config/runtime-config';
-import { Match, PointInsertion, PointMoveHistory, Rally, RallyResultTag, RallySegment, RallyTagDefinition, ScoringPatternSlice, Segment, Summary, TagPhase, TagPlayerSide, TagShotType } from '../models/models';
+import { Match, PointInsertion, PointMoveHistory, Rally, RallyResultTag, RallySegment, RallyTagDefinition, ScoringPatternSlice, Segment, Summary, TagPhase, TagPlayerSide, TagShotType, VideoPlaylist, VideoPlaylistInput } from '../models/models';
 
 export interface MatchVideoState {
   youtubeUrl: string;
@@ -66,6 +66,25 @@ export class AppStateService {
       this.selectedMatchUuid = this.matches[0]?.uuid;
     }
     return this.getMatches();
+  }
+
+  /** 日付の新しい順に返す。 */
+  async loadVideoPlaylists(): Promise<VideoPlaylist[]> {
+    const rows = await this.requestJson<Array<Record<string, unknown>>>('/video-playlists');
+    return rows.map((row) => this.mapVideoPlaylist(row));
+  }
+
+  /** id を渡すと更新、省くと追加する。 */
+  async saveVideoPlaylist(input: VideoPlaylistInput, id?: number): Promise<VideoPlaylist> {
+    const row = await this.requestJson<Record<string, unknown>>(id === undefined ? '/video-playlists' : `/video-playlists/${id}`, {
+      method: id === undefined ? 'POST' : 'PUT',
+      body: JSON.stringify({ url: input.url, title: input.title ?? '', held_on: input.heldOn ?? null }),
+    });
+    return this.mapVideoPlaylist(row);
+  }
+
+  async deleteVideoPlaylist(id: number): Promise<void> {
+    await this.requestJson<{ ok: boolean }>(`/video-playlists/${id}`, { method: 'DELETE' });
   }
 
   async loadTagDefinitions(): Promise<RallyTagDefinition[]> {
@@ -560,6 +579,16 @@ export class AppStateService {
       memo: String(row['memo'] ?? ''),
       bestOf: Number(row['best_of']) === 7 ? 7 : 5,
       createdAt: String(row['created_at']),
+    };
+  }
+
+  private mapVideoPlaylist(row: Record<string, unknown>): VideoPlaylist {
+    return {
+      id: Number(row['id']),
+      url: String(row['url']),
+      title: String(row['title']),
+      heldOn: this.optionalString(row['held_on']),
+      thumbnailUrl: this.optionalString(row['thumbnail_url']),
     };
   }
 

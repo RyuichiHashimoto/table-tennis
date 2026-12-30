@@ -31,10 +31,11 @@ backend は起動の前に `python -m table_tennis_backend.common.migrate` を�
 | 0006 | `scheduled_matches.hidden`（日程の非表示） |
 | 0007 | `schedule_fetch_requests`（画面からのデータ読み込みの受付履歴） |
 | 0008 | `scheduled_matches.prefecture`（収集元に書かれた都道府県）と `schedule_venues`（調べた会場の所在地） |
+| 0009 | `video_playlists`（動画ページに並べる YouTube の再生リスト） |
 
 ## 新しい版を作る
 
-1. モデル（`match/models.py`・`schedule/store.py`・`video/store.py`）を直す。
+1. モデル（`match/models.py`・`schedule/store.py`・`video/store.py`・`video/playlist_store.py`）を直す。
 2. **空の DB に今までの版をすべて適用したもの**と比べて、版のファイルを自動生成する。
    開発用 DB と比べると、上の細部の違いが関係のない差分として出てしまう。
 

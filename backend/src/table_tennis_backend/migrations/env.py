@@ -10,6 +10,7 @@ from table_tennis_backend.common.postgresqldb import Base, get_engine
 # autogenerate でモデルを比べられるよう、全モデルを Base.metadata に登録する
 import table_tennis_backend.match.models  # noqa: E402,F401
 import table_tennis_backend.schedule.store  # noqa: E402,F401
+import table_tennis_backend.video.playlist_store  # noqa: E402,F401
 import table_tennis_backend.video.store  # noqa: E402,F401
 
 target_metadata = Base.metadata

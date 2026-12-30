@@ -11,6 +11,7 @@ import { UiPreviewPageComponent } from './features/settings/pages/ui-preview-pag
 import { SchedulePageComponent } from './features/schedule/pages/schedule-page.component';
 import { TournamentSettingsPageComponent } from './features/settings/pages/tournament-settings-page/tournament-settings-page.component';
 import { MobileMatchPreviewPageComponent } from './features/match/pages/mobile-match-preview-page/mobile-match-preview-page.component';
+import { VideosPageComponent } from './features/video/pages/videos-page.component';
 import { DashboardPageComponent } from './features/dashboard/pages/dashboard-page.component';
 
 const DEVELOPER_PATH = 'developer';
@@ -28,6 +29,7 @@ function redirectAll(paths: string[], redirectTo: string): Routes {
 export const appRoutes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'schedule' },
   { path: 'matches', component: MatchesListPageComponent },
+  { path: 'tournament-videos', component: VideosPageComponent },
   { path: 'schedule', component: SchedulePageComponent },
   { path: 'dashboard', component: DashboardPageComponent },
   { path: 'analysis', component: AnalysisPageComponent },

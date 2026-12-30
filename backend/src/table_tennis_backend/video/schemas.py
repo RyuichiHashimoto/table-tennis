@@ -1,6 +1,17 @@
 """動画 API のリクエストスキーマを定義する。"""
 
-from pydantic import BaseModel
+from datetime import date
+from typing import Annotated
+
+from pydantic import BaseModel, StringConstraints
+
+
+class PlaylistSaveRequest(BaseModel):
+    url: Annotated[str, StringConstraints(max_length=2000)]
+    # 空なら YouTube のタイトルを使う
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = ""
+    # 空なら最初の動画の公開日を使う
+    held_on: date | None = None
 
 
 class VideoInfoRequest(BaseModel):

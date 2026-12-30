@@ -97,3 +97,16 @@ export interface ScoringPatternSlice {
   count: number;
   ratio: number;
 }
+
+/** 動画ページに並べる、大会ごとの YouTube の再生リスト */
+export interface VideoPlaylist {
+  id: number;
+  url: string;
+  title: string;
+  /** 日付（yyyy-MM-dd）。初期値は最初の動画の公開日 */
+  heldOn?: string;
+  thumbnailUrl?: string;
+}
+
+/** title と heldOn を省くと、YouTube の情報を使う */
+export type VideoPlaylistInput = Pick<VideoPlaylist, 'url'> & Partial<Pick<VideoPlaylist, 'title' | 'heldOn'>>;
