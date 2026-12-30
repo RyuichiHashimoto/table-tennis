@@ -488,10 +488,10 @@ docker compose exec -T table-tennis-backend \
 公開用 PC のリポジトリのルートで実行します。
 
 ```bash
-APP_VERSION=unused docker compose --env-file .env.prod -f docker-compose.prod.yaml \
-  exec -T table-tennis-backend python -m jobs.schedule.job
+make prod-run-schedule-job
 ```
 
+- `make run-schedule-job` は開発環境用です。公開用 PC では `service "table-tennis-backend" is not running` になります。
 - 公開用のイメージには、ビルドした時点の `jobs/` が入っています。ジョブを変更したら、
   `make prod-deploy VERSION=x.y.z` でイメージを作り直すまで反映されません。
 - `.env.prod` の `OPENAI_API_KEY` がコメントアウトされていると、HTML・PDF の収集元は

@@ -87,3 +87,7 @@ prod-ps:
 
 prod-down:
 	$(PROD_COMPOSE) down
+
+# 公開用の日程を今すぐ収集する（開発用は run-schedule-job）
+prod-run-schedule-job:
+	$(PROD_COMPOSE) exec -T table-tennis-backend python -m jobs.schedule.job
