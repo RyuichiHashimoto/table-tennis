@@ -13,15 +13,24 @@ from sqlalchemy import text
 from table_tennis_backend.common.postgresqldb import get_engine
 from table_tennis_backend.schedule.store import (
     fetch_enabled_source_urls,
+    fetch_pending_venues,
     fetch_source_page,
     fetch_stored_schedules,
     hide_scheduled_matches,
     record_schedule_source_result,
     save_source_page,
+    save_venue_location,
     upsert_scheduled_matches,
 )
 
-from jobs.schedule.schemas import ScheduleRecord, SourceImportResult, SourcePageCache, StoredSchedule
+from jobs.schedule.schemas import (
+    PendingVenue,
+    ScheduleRecord,
+    SourceImportResult,
+    SourcePageCache,
+    StoredSchedule,
+    VenueLocation,
+)
 
 
 LOCK_NAME = "table-tennis:schedule-import"
@@ -84,6 +93,23 @@ def save_source_page_cache(cache: SourcePageCache) -> None:
         extracted_events=[event.model_dump(mode="json") for event in cache.extracted_events],
         fetched_at=cache.last_fetched_at,
         extracted_at=cache.last_extracted_at,
+    )
+
+
+def load_pending_venues(provider_urls: list[str], *, unknown_before: datetime, limit: int) -> list[PendingVenue]:
+    """所在地をまだ調べていない会場と、不明のまま日が経った会場を読む。"""
+    rows = fetch_pending_venues(provider_urls, unknown_before=unknown_before, limit=limit)
+    return [PendingVenue.model_validate(row) for row in rows]
+
+
+def save_venue(venue: PendingVenue, location: VenueLocation, looked_up_at: datetime) -> None:
+    """調べた所在地を記録する。"""
+    save_venue_location(
+        venue.provider_url,
+        venue.venue,
+        venue.known_prefecture,
+        **location.model_dump(),
+        looked_up_at=looked_up_at,
     )
 
 

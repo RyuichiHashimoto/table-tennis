@@ -39,6 +39,7 @@ flowchart LR
   | `starts_at` | 開始日時（必須） | `starts_at` / `start_at` / `startTime` / `date` / `scheduled_at` |
   | `entry_deadline` | 申込締切日。部門ごとに違う場合は最も遅い日。不明なら NULL | `entry_deadline` / `application_deadline` / `deadline` |
   | `venue` | 開催地。無ければ空文字 | `venue` / `location` / `place` |
+  | `prefecture` | 収集元に書かれている開催地の都道府県。無ければ空文字 | （P4match・新日本スポーツ連盟の一覧、または `venue` の文字） |
   | `competition` | 大会区分・リーグ・カテゴリ。無ければ空文字 | `competition` / `league` / `category` |
   | `source_url` | イベント詳細の URL。無ければ `provider_url` と同じ | `url` / `source_url` / `link` |
   | `hidden` | 非表示の設定。NULL は未設定（表示する）、true は非表示、false は画面で表示に戻したもの。upsert では変えない | （画面・収集ジョブ） |
@@ -46,7 +47,7 @@ flowchart LR
 
 ### 約束ごと
 
-- **一意キーは `(provider_url, external_id)`。** 同じ組み合わせが再取得されたら、`title` / `starts_at` / `entry_deadline` / `venue` / `competition` / `source_url` / `fetched_at` を上書きする（PostgreSQL の `ON CONFLICT DO UPDATE`）。
+- **一意キーは `(provider_url, external_id)`。** 同じ組み合わせが再取得されたら、`title` / `starts_at` / `entry_deadline` / `venue` / `prefecture` / `competition` / `source_url` / `fetched_at` を上書きする（PostgreSQL の `ON CONFLICT DO UPDATE`）。
 - **取得元から消えたイベントは削除されない。** refresh は upsert のみなので、中止・削除された予定は DB に残り続ける。
 - **`external_id` を合成した場合の注意:** 取得元が ID を持たないと詳細 URL・大会名・開催日・会場から ID を作る。HTML・PDF の取得元では、書き方が少し変わっても同じ行を更新するよう、保存の前に登録済みの大会と照合して ID を引き継ぐ（[二重登録の防止](../../../jobs/schedule/README.md#二重登録の防止登録済みの大会との照合)）。開催日が変わった場合は、別イベントとして新しい行が増える（古い行は残る）。
 - **日時はすべてタイムゾーン付き（TIMESTAMPTZ）。** 取得元の値にタイムゾーンが無い場合は UTC として扱う。
@@ -81,6 +82,20 @@ flowchart LR
 
 - 版 0007 で作った。参照サイトを削除して登録し直しても制限が続くよう、`schedule_sources` の行とは関連付けない。
 - 制限の判定に使わなくなった古い行は、次の受付のときに消す。
+
+## テーブル: `schedule_venues`
+
+Web 検索で調べた会場の所在地（[調べ方](../../../jobs/schedule/README.md#会場の所在地web-検索)）。
+`GET /schedule` は `scheduled_matches` と結び付けて、`prefecture`・`city` を返す（不明なら空文字）。
+
+| カラム | 意味 |
+|---|---|
+| `provider_url` / `venue` / `known_prefecture` | 主キー。`scheduled_matches` の `provider_url` / `venue` / `prefecture` と同じ値 |
+| `prefecture` / `city` | 調べた都道府県と市区町村（政令指定都市は区まで）。不明なら空文字 |
+| `evidence_url` | 住所を確認したページ |
+| `looked_up_at` | 最後に調べた日時 |
+
+- 版 0008 で作った。「市民体育館」のような同じ名前の別会場を取り違えないよう、収集元ごとに持つ。
 
 ## 未解決・検討中
 

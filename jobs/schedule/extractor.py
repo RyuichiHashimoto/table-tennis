@@ -164,7 +164,8 @@ def _post_json(url: str, payload: dict[str, Any], api_key: str, timeout_sec: int
         raise ScheduleExtractionError(f"LLM API request failed: {exc}") from exc
 
 
-def _parse_response(response: Mapping[str, Any]) -> ExtractedSchedule:
+def response_output_text(response: Mapping[str, Any]) -> str:
+    """完了した応答から出力の文字列を取り出す。"""
     status = response.get("status")
     if status and status != "completed":
         raise ScheduleExtractionError(f"LLM response did not complete: {status}")
@@ -183,6 +184,11 @@ def _parse_response(response: Mapping[str, Any]) -> ExtractedSchedule:
     output_text = "".join(texts).strip()
     if not output_text:
         raise ScheduleExtractionError("LLM response did not include output text")
+    return output_text
+
+
+def _parse_response(response: Mapping[str, Any]) -> ExtractedSchedule:
+    output_text = response_output_text(response)
     try:
         return ExtractedSchedule.model_validate_json(output_text)
     except ValidationError as exc:

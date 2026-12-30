@@ -13,6 +13,8 @@ interface ScheduledMatch {
   title: string;
   starts_at: string;
   venue: string;
+  prefecture: string;
+  city: string;
   competition: string;
   source_url: string;
   fetched_at: string;
@@ -55,7 +57,7 @@ export class SchedulePageComponent implements OnInit {
   get groupedMatches(): ScheduleGroup[] {
     const query = this.normalize(this.searchQuery);
     const filtered = this.matches.filter((match) => {
-      const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue}`);
+      const searchable = this.normalize(`${match.title} ${match.competition} ${match.venue} ${match.prefecture}${match.city}`);
       return (!query || searchable.includes(query)) && this.matchesFilter(searchable);
     });
 
@@ -84,7 +86,11 @@ export class SchedulePageComponent implements OnInit {
     }).format(new Date(value));
   }
 
-  mapUrl(match: ScheduledMatch): string { return venueMapUrl(match.venue); }
+  mapUrl(match: ScheduledMatch): string { return venueMapUrl(match.venue, match.prefecture + match.city); }
+
+  locationLabel(match: ScheduledMatch): string {
+    return [match.prefecture, match.city].filter(Boolean).join(' ') || '所在地不明';
+  }
 
   formatDate(value: string): string { return this.formatDateLabel(value); }
 

@@ -22,15 +22,18 @@ from jobs.schedule.extractor import (
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import parse_p4match_list
+from jobs.schedule.prefectures import prefecture_in
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
     ExtractedEvent,
     ImportMode,
     JobSummary,
+    ListedEvent,
     ScheduleRecord,
     SourceDocument,
     SourceImportResult,
     SourcePageCache,
+    VenueLookupSummary,
 )
 from jobs.schedule.sources import fetch_source
 from jobs.schedule.store import (
@@ -43,6 +46,7 @@ from jobs.schedule.store import (
     save_source_page_cache,
     schedule_job_lock,
 )
+from jobs.schedule.venues import lookup_pending_venues
 
 
 DEFAULT_MIN_CONFIDENCE = 0.65
@@ -114,8 +118,9 @@ def run_schedule_import(
             result = _import_source(url, allowed_domains=source_domains, robots=robots)
             _record_result(result)
             results.append(result)
+        venues = _lookup_venues(urls)
 
-    return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results)
+    return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results, venues=venues)
 
 
 def _import_source(
@@ -163,6 +168,7 @@ def _import_source(
                 source_url, records, stored, read_detail, load_source_page_cache
             )
             non_tournament_ids = find_stored_non_tournaments(events, stored)
+        records = [_with_prefecture(record) for record in records]
         imported = save_schedule_records(source_url, records) if records else 0
         # 以前に大会として登録した講習会などを、日程画面に出さないようにする
         if non_tournament_ids:
@@ -182,6 +188,17 @@ def _import_source(
         )
     except Exception as exc:
         return SourceImportResult(source_url=source_url, error=str(exc))
+
+
+def _lookup_venues(source_urls: list[str]) -> VenueLookupSummary:
+    """会場の所在地を調べる。失敗しても、保存済みの日程はそのまま使う。"""
+    try:
+        summary = lookup_pending_venues(source_urls)
+    except Exception as exc:  # noqa: BLE001 - 所在地が分からなくても日程は表示できる
+        summary = VenueLookupSummary(errors=[str(exc)])
+    for error in summary.errors:
+        print(f"failed to look up venue location: {error}", file=sys.stderr)
+    return summary
 
 
 def _record_result(result: SourceImportResult) -> None:
@@ -260,8 +277,16 @@ def _normalize_events(
             venue=event.venue.strip(),
             competition=event.competition.strip(),
             source_url=detail_url,
+            prefecture=event.prefecture if isinstance(event, ListedEvent) else "",
         )
     return list(records_by_id.values()), skipped
+
+
+def _with_prefecture(record: ScheduleRecord) -> ScheduleRecord:
+    """収集元の一覧に都道府県が無ければ、会場の書き方から読み取る。"""
+    if record.prefecture:
+        return record
+    return record.model_copy(update={"prefecture": prefecture_in(record.venue)})
 
 
 def _plausible_deadline(event: ExtractedEvent) -> date | None:

@@ -203,6 +203,11 @@
   white-space: nowrap;
 }
 
+.match-info .location {
+  padding-right: 34px;
+  color: var(--text-sub);
+}
+
 .venue svg {
   flex: 0 0 auto;
   width: 14px;

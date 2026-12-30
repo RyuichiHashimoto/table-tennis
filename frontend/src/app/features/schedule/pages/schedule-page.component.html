@@ -41,6 +41,7 @@
                 </svg>
                 <span>{{ match.venue }}</span>
               </p>
+              <p class="location" *ngIf="match.venue">{{ locationLabel(match) }}</p>
             </div>
 
             <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">

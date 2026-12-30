@@ -27,6 +27,7 @@ from jobs.schedule.schemas import (
     SourceImportResult,
     SourcePageCache,
     StoredSchedule,
+    VenueLookupSummary,
 )
 from jobs.schedule.service import (
     _import_source,
@@ -162,6 +163,7 @@ class P4matchListTest(unittest.TestCase):
         )
         self.assertEqual(0, skipped)
         self.assertEqual("https://p4match.com/game/game_detail.php?id=5", records[0].source_url)
+        self.assertEqual("京都府", records[0].prefecture)
 
     def test_reads_deadline_from_any_table(self) -> None:
         plain = P4MATCH_ROW.format(id=1, city=27, pref="大阪府", name="大阪P4")
@@ -402,7 +404,17 @@ class SourceSecurityTest(unittest.TestCase):
             _validate_source_url("https://other.example/events", ["example.com"])
 
 
+@patch("jobs.schedule.service.lookup_pending_venues", new=lambda _urls: VenueLookupSummary())
 class ScheduleServiceTest(unittest.TestCase):
+    @patch("jobs.schedule.service.record_source_result")
+    @patch("jobs.schedule.service._import_source", return_value=SourceImportResult(source_url="https://a.example/x"))
+    @patch("jobs.schedule.service.schedule_job_lock", return_value=nullcontext(True))
+    def test_venue_lookup_failure_does_not_fail_import(self, *_mocks: object) -> None:
+        with patch("jobs.schedule.service.lookup_pending_venues", side_effect=RuntimeError("db down")):
+            summary = run_schedule_import(["https://a.example/x"], mode="url")
+        self.assertTrue(summary.succeeded)
+        self.assertEqual(["db down"], summary.venues.errors)
+
     @patch("jobs.schedule.service.record_source_result")
     @patch("jobs.schedule.service._import_source")
     @patch("jobs.schedule.service.load_enabled_source_urls")

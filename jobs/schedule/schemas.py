@@ -54,6 +54,15 @@ class ExtractedEvent(BaseModel):
         return value
 
 
+class ListedEvent(ExtractedEvent):
+    """LLMを使わずに読んだ大会情報。一覧に開催地の都道府県があれば持つ。
+
+    ExtractedEventに項目を足すと、LLMの出力形式と保存済みの抽出結果まで変わるため分けている。
+    """
+
+    prefecture: str = ""
+
+
 class ExtractedSchedule(BaseModel):
     """Structured Outputsのルートオブジェクト。"""
 
@@ -109,6 +118,8 @@ class ScheduleRecord(BaseModel):
     venue: str
     competition: str
     source_url: str
+    # 収集元に書かれている開催地の都道府県。無ければ空文字
+    prefecture: str = ""
 
     def to_store_dict(self) -> dict[str, object]:
         """既存のupsert関数が受け取る辞書へ変換する。"""
@@ -124,6 +135,44 @@ class StoredSchedule(BaseModel):
     title: str
     starts_at: datetime
     venue: str = ""
+
+
+class PendingVenue(BaseModel):
+    """所在地をまだ調べていない会場と、調べる手がかり。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    provider_url: str
+    venue: str
+    known_prefecture: str
+    title: str
+    source_url: str
+    provider_name: str | None = None
+    region: str | None = None
+
+
+class VenueLocation(BaseModel):
+    """会場の所在地。分からなければすべて空文字。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    prefecture: str
+    city: str
+    evidence_url: str
+
+    @classmethod
+    def unknown(cls) -> VenueLocation:
+        return cls(prefecture="", city="", evidence_url="")
+
+
+class VenueLookupSummary(BaseModel):
+    """会場の所在地を調べた結果の件数。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    found: int = 0
+    unknown: int = 0
+    errors: list[str] = Field(default_factory=list)
 
 
 class SourceImportResult(BaseModel):
@@ -147,6 +196,7 @@ class JobSummary(BaseModel):
     started_at: datetime
     finished_at: datetime
     results: list[SourceImportResult]
+    venues: VenueLookupSummary = Field(default_factory=VenueLookupSummary)
 
     @property
     def succeeded(self) -> bool:
