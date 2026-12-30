@@ -1,0 +1,79 @@
+<article class="playlist-card">
+  <div class="card-head">
+    <button type="button" class="card-toggle" [attr.aria-expanded]="expanded" (click)="expanded = !expanded">
+      <span class="playlist-thumbnail" aria-hidden="true">
+        <img
+          *ngIf="playlist.thumbnailUrl; else playIcon"
+          [src]="playlist.thumbnailUrl"
+          alt=""
+          loading="lazy"
+          referrerpolicy="no-referrer"
+          (error)="playlist.thumbnailUrl = undefined"
+        />
+        <ng-template #playIcon><lucide-icon [img]="PlayIcon" [size]="30" [strokeWidth]="1.8"></lucide-icon></ng-template>
+      </span>
+      <span class="playlist-info">
+        <strong>{{ playlist.title }}</strong>
+        <span class="playlist-meta">
+          <time *ngIf="playlist.heldOn" [attr.datetime]="playlist.heldOn">{{ playlist.heldOn | date: 'yyyy/MM/dd' }}</time>
+          <span>{{ countLabel }}</span>
+          <span
+            *ngIf="hasUnseparated"
+            class="warning-mark"
+            role="img"
+            aria-label="VSで区切られていない動画があります"
+            title="VSで区切られていない動画があります"
+          >!</span>
+        </span>
+      </span>
+      <lucide-icon class="chevron" [class.open]="expanded" [img]="ChevronIcon" [size]="20" aria-hidden="true"></lucide-icon>
+    </button>
+
+    <div class="playlist-menu">
+      <button
+        type="button"
+        class="menu-button"
+        [attr.aria-label]="playlist.title + 'の操作'"
+        [attr.aria-expanded]="menuOpen"
+        (click)="menuOpen = !menuOpen"
+      >
+        <lucide-icon [img]="MenuIcon" [size]="20" aria-hidden="true"></lucide-icon>
+      </button>
+      <div class="menu-items" *ngIf="menuOpen">
+        <button type="button" [disabled]="refreshing" (click)="choose(refreshRequested)">動画を更新</button>
+        <button type="button" (click)="choose(editRequested)">編集</button>
+        <button type="button" class="danger" (click)="choose(deleteRequested)">削除</button>
+      </div>
+    </div>
+  </div>
+
+  <p *ngIf="refreshing" class="card-note" role="status">動画を更新しています…</p>
+
+  <div class="card-body" *ngIf="expanded">
+    <p *ngIf="hasUnseparated" class="card-note warning-note">「!」の動画は、名前が「○○ VS △△」の形になっていません。</p>
+    <p *ngIf="!playlist.videos" class="card-note">「⋯」の「動画を更新」を押すと、動画の一覧を取得します。</p>
+    <ul class="video-list" *ngIf="videos.length">
+      <li *ngFor="let video of videos">
+        <a
+          [href]="videoUrl(video)"
+          (click)="externalLink.onLinkClick($event, { title: linkTitle, message: video.title })"
+          (auxclick)="externalLink.onLinkClick($event, { title: linkTitle, message: video.title })"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span *ngIf="!hasVersus(video.title)" class="warning-mark" role="img" aria-label="VSで区切られていません" title="VSで区切られていません">!</span>
+          <span class="video-title">{{ video.title }}</span>
+          <span class="video-duration" *ngIf="video.durationSec !== undefined">{{ durationLabel(video.durationSec) }}</span>
+        </a>
+      </li>
+    </ul>
+    <a
+      class="playlist-link"
+      [href]="playlist.url"
+      (click)="externalLink.onLinkClick($event, { title: linkTitle, message: playlist.title })"
+      (auxclick)="externalLink.onLinkClick($event, { title: linkTitle, message: playlist.title })"
+      target="_blank"
+      rel="noopener noreferrer"
+    >YouTubeで再生リストを開く</a>
+  </div>
+</article>

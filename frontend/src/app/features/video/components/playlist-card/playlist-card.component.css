@@ -1,0 +1,223 @@
+:host {
+  display: block;
+}
+
+.playlist-card {
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  background: var(--bg-card);
+}
+
+.playlist-card:hover,
+.playlist-card:focus-within {
+  border-color: var(--primary-deep);
+}
+
+.card-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.card-toggle {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 0 12px 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.card-toggle:hover:not(:disabled) {
+  border: 0;
+  box-shadow: none;
+}
+
+.chevron {
+  display: inline-flex;
+  color: var(--text-sub);
+  transition: transform 140ms ease;
+}
+
+.chevron.open {
+  transform: rotate(180deg);
+}
+
+.playlist-thumbnail {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--bg-highlight);
+  color: var(--primary-deep);
+}
+
+/* YouTube の画像は 4:3 で上下に黒帯があるため、16:9 に切り抜く */
+.playlist-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: cover;
+}
+
+.playlist-info {
+  display: grid;
+  gap: 4px;
+}
+
+.playlist-info strong {
+  color: var(--text-strong);
+  font-size: var(--font-size-body-lg);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.playlist-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+}
+
+.warning-mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--danger);
+  color: #fff;
+  font-size: var(--font-size-label);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.playlist-menu {
+  position: relative;
+}
+
+.menu-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+}
+
+.menu-items {
+  position: absolute;
+  top: 40px;
+  right: 6px;
+  z-index: 10;
+  display: grid;
+  min-width: 112px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+}
+
+.menu-items button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  padding: 0 16px;
+  background: transparent;
+  color: var(--text-main);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-items button:hover:not(:disabled),
+.menu-items button:focus-visible {
+  border: 0;
+  background: var(--bg-card-soft);
+  box-shadow: none;
+}
+
+.menu-items button.danger {
+  color: var(--danger);
+}
+
+.card-body {
+  border-top: 1px solid var(--line);
+  padding: 4px 12px 12px;
+}
+
+.card-note {
+  margin: 0;
+  padding: 8px 12px;
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+}
+
+.card-body .card-note {
+  padding-inline: 0;
+}
+
+.warning-note {
+  color: var(--danger);
+}
+
+.video-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.video-list li {
+  border-bottom: 1px solid var(--line);
+}
+
+.video-list a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 0;
+  color: var(--text-main);
+  font-size: var(--font-size-body);
+  text-decoration: none;
+}
+
+.video-list a:hover .video-title {
+  text-decoration: underline;
+}
+
+.video-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.video-duration {
+  flex: 0 0 auto;
+  color: var(--text-sub);
+  font-size: var(--font-size-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.playlist-link {
+  display: inline-block;
+  padding: 12px 0 0;
+  color: var(--primary-deep);
+  font-size: var(--font-size-label);
+  font-weight: 600;
+}
