@@ -1,9 +1,12 @@
 import { A11yModule } from '@angular/cdk/a11y';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { CommonModule } from '@angular/common';
 import { Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Link, LucideAngularModule } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
 import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/external-link.service';
+import { ToastService } from '../../../core/services/toast.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
@@ -52,7 +55,15 @@ interface ScheduleExtraSection {
 @Component({
   selector: 'app-schedule-page',
   standalone: true,
-  imports: [CommonModule, FormsModule, A11yModule, ConfirmModalComponent, EyeOffIconComponent, SearchFilterBarComponent],
+  imports: [
+    CommonModule,
+    FormsModule,
+    A11yModule,
+    LucideAngularModule,
+    ConfirmModalComponent,
+    EyeOffIconComponent,
+    SearchFilterBarComponent,
+  ],
   templateUrl: './schedule-page.component.html',
   styleUrl: './schedule-page.component.css',
 })
@@ -78,8 +89,13 @@ export class SchedulePageComponent implements OnInit {
   readonly typeOptions = TYPE_FILTER_OPTIONS;
   readonly typeLabel = typeLabel;
   readonly entryNote = entryNote;
+  readonly LinkIcon = Link;
 
-  constructor(readonly externalLink: ExternalLinkService) {}
+  constructor(
+    readonly externalLink: ExternalLinkService,
+    private readonly clipboard: Clipboard,
+    private readonly toast: ToastService,
+  ) {}
 
   get groupedMatches(): ScheduleGroup[] {
     const filtered = this.searchedMatches.filter((match) => canMenEnter(match) && matchesType(match, this.activeType));
@@ -136,6 +152,12 @@ export class SchedulePageComponent implements OnInit {
   }
 
   formatDate(value: string): string { return this.formatDateLabel(value); }
+
+  /** 大会ページの URL をコピーする。CDK を使うのは、http で開いたスマホでも動くようにするため。 */
+  copyLink(match: ScheduledMatch): void {
+    const copied = this.clipboard.copy(match.source_url);
+    this.toast.show(copied ? 'リンクをコピーしました' : 'リンクをコピーできませんでした');
+  }
 
   hideMessage(match: ScheduledMatch): string {
     return `${match.title}\n「非表示にした日程」から戻せます。`;

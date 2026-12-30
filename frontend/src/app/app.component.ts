@@ -6,7 +6,9 @@ import { ChartNoAxesColumn, CirclePlay, ClipboardList, ExternalLink, LucideAngul
 import { NavigationMenuComponent } from './core/components/navigation-menu/navigation-menu.component';
 import { ExternalLinkService } from './core/services/external-link.service';
 import { ThemeService } from './core/services/theme.service';
+import { ToastService } from './core/services/toast.service';
 import { ModalComponent } from './shared/ui/modal/modal/modal.component';
+import { ToastComponent } from './shared/ui/toast/toast.component';
 
 @Component({
   selector: 'app-root',
@@ -20,6 +22,7 @@ import { ModalComponent } from './shared/ui/modal/modal/modal.component';
     NavigationMenuComponent,
     A11yModule,
     ModalComponent,
+    ToastComponent,
   ],
   templateUrl: './app.component.html',
   styleUrl: './app.component.css',
@@ -33,6 +36,7 @@ export class AppComponent implements OnInit {
   constructor(
     private readonly themeService: ThemeService,
     readonly externalLink: ExternalLinkService,
+    readonly toast: ToastService,
   ) {}
 
   ngOnInit(): void {

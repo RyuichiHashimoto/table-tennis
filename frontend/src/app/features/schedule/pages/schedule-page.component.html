@@ -73,6 +73,15 @@
           </div>
           <button
             type="button"
+            class="card-action copy-button"
+            [attr.aria-label]="match.title + 'のリンクをコピー'"
+            title="リンクをコピー"
+            (click)="copyLink(match)"
+          >
+            <lucide-icon [img]="LinkIcon" [size]="17" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
+          </button>
+          <button
+            type="button"
             class="card-action hide-button"
             [disabled]="updatingId !== null"
             [attr.aria-label]="match.title + 'を非表示にする'"
