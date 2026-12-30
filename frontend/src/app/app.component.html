@@ -31,6 +31,8 @@
       confirmLabel="外部サイトを開く"
       (cancelled)="externalLink.cancel()"
       (confirmed)="externalLink.confirm()"
-    ></app-confirm-modal>
+    >
+      <lucide-icon modal-icon class="external-link-icon" [img]="ExternalLinkIcon" [size]="24" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
+    </app-confirm-modal>
   </div>
 </div>

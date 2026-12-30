@@ -108,7 +108,9 @@
       tone="danger"
       (cancelled)="pendingHide = null"
       (confirmed)="confirmHide(match)"
-    ></app-confirm-modal>
+    >
+      <ui-eye-off-icon modal-icon [size]="24" color="var(--text-sub)" aria-hidden="true"></ui-eye-off-icon>
+    </app-confirm-modal>
   </div>
 
   <ng-template #emptyState>

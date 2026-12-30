@@ -18,6 +18,12 @@
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.18);
 }
 
+.modal-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .modal-head h2 {
   margin: 0;
   font-size: var(--font-size-section);
