@@ -5,7 +5,12 @@
     "region": ""
   },
   {
-    "name": "i2unet 大阪のイベント",
+    "name": "吹田市卓球連盟",
+    "url": "https://docs.google.com/spreadsheets/d/e/2PACX-1vSHrxNM4KthLSeyEC1QotHBRI5Gw7AhZxey2h5vqd7OnCH5KN09wzDRR0k7J9gIXkt_iChfb9kYYfNi/pubhtml/sheet?headless=true&gid=0",
+    "region": "大阪府"
+  },
+  {
+    "name": "i2unet 大阪",
     "url": "https://i2unet.com/event/osaka?hl=ja",
     "region": "大阪府"
   },
@@ -25,13 +30,13 @@
     "region": "大阪府"
   },
   {
-    "name": "箕面市 秋季卓球大会要項",
-    "url": "https://www.city.minoh.lg.jp/sports/news/documents/r8aki_04takkyu_youkou.pdf",
-    "region": "大阪府"
-  },
-  {
     "name": "池田市卓球協会",
     "url": "https://www.ikeda.in/index.php?youkou-",
+    "region": ""
+  },
+  {
+    "name": "新日本スポーツ連盟（京都・大阪）",
+    "url": "https://www.njsf.net/zenkoku/tabletennis/",
     "region": ""
   }
 ]
