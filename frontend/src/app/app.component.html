@@ -23,5 +23,14 @@
     </section>
   </main>
 
-  <app-external-link-confirm></app-external-link-confirm>
+  <div *ngIf="externalLink.pending as link" cdkTrapFocus cdkTrapFocusAutoCapture (keydown.escape)="externalLink.cancel()">
+    <app-confirm-modal
+      [open]="true"
+      title="外部サイトへ移動"
+      [message]="link.message"
+      confirmLabel="開く"
+      (cancelled)="externalLink.cancel()"
+      (confirmed)="externalLink.confirm()"
+    ></app-confirm-modal>
+  </div>
 </div>

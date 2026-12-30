@@ -15,7 +15,7 @@
   <p *ngIf="loading" class="loading-state">日程を読み込んでいます…</p>
 
   <div class="date-groups" *ngIf="!loading && groupedMatches.length; else emptyState">
-    <section class="date-group" *ngFor="let group of groupedMatches">
+    <section class="date-group" *ngFor="let group of groupedMatches; trackBy: trackByKey">
       <header class="date-heading">
         <h2>{{ group.label }}</h2>
       </header>
@@ -25,7 +25,8 @@
           <a
             class="schedule-card"
             [href]="match.source_url"
-            appExternalLink
+            (click)="externalLink.onLinkClick($event)"
+            (auxclick)="externalLink.onLinkClick($event)"
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -52,7 +53,8 @@
             *ngIf="match.venue"
             class="card-action map-button"
             [href]="mapUrl(match)"
-            appExternalLink="Googleマップ"
+            (click)="externalLink.onLinkClick($event, 'Googleマップ')"
+            (auxclick)="externalLink.onLinkClick($event, 'Googleマップ')"
             target="_blank"
             rel="noopener noreferrer"
             [attr.aria-label]="match.venue + 'をGoogleマップで見る'"

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 import { ChevronDown, Download, LucideAngularModule } from 'lucide-angular';
 import { DeleteIconComponent } from '../../../../../../shared/ui/icon-button/delete-icon/delete-icon.component';
-import { ExternalLinkDirective } from '../../../../../../shared/ui/external-link/external-link.directive';
+import { ExternalLinkService } from '../../../../../../core/services/external-link.service';
 import { EditIconComponent } from '../../../../../../shared/ui/icon-button/edit-icon/edit-icon.component';
 import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, isUnfetched, lastFetchedLabel } from '../../reference-site';
 
@@ -10,7 +10,7 @@ import { ReferenceSite, fetchResultDetail, fetchStatus, fetchStatusClass, isUnfe
 @Component({
   selector: 'app-site-accordion',
   standalone: true,
-  imports: [CommonModule, LucideAngularModule, ExternalLinkDirective, EditIconComponent, DeleteIconComponent],
+  imports: [CommonModule, LucideAngularModule, EditIconComponent, DeleteIconComponent],
   templateUrl: './site-accordion.component.html',
   styleUrl: './site-accordion.component.css',
 })
@@ -32,6 +32,8 @@ export class SiteAccordionComponent {
   readonly isUnfetched = isUnfetched;
 
   private readonly openIds = new Set<number>();
+
+  constructor(readonly externalLink: ExternalLinkService) {}
 
   isOpen(site: ReferenceSite): boolean {
     return this.openIds.has(site.id);
