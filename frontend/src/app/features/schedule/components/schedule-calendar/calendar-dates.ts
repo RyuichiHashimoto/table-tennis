@@ -23,6 +23,9 @@ export interface NextDay {
   label: string;
 }
 
+/** holiday は日曜または祝日 */
+export type DayTone = 'weekday' | 'saturday' | 'holiday';
+
 export const WEEKDAY_LABELS = ['月', '火', '水', '木', '金', '土', '日'] as const;
 
 const SATURDAY = 5;
@@ -53,6 +56,13 @@ export function dateLabel(dateKey: string): string {
   return `${date.getUTCMonth() + 1}月${date.getUTCDate()}日（${WEEKDAY_LABELS[weekdayIndex(date)]}）`;
 }
 
+/** 日付の色分け。土曜と祝日が重なる日は祝日とする。 */
+export function dayTone(dateKey: string): DayTone {
+  const weekday = weekdayIndex(toUtcDate(dateKey));
+  if (weekday === SUNDAY || holidayName(dateKey)) return 'holiday';
+  return weekday === SATURDAY ? 'saturday' : 'weekday';
+}
+
 /** ボタンなどの狭い場所に出す、短い日付。 */
 export function shortDateLabel(dateKey: string): string {
   return dateLabel(dateKey).replace('月', '/').replace('日（', '（');
@@ -77,7 +87,7 @@ export function buildMonth(monthKey: string): CalendarMonth {
     days.push({
       key,
       day: date.getUTCDate(),
-      isRed: weekdayIndex(date) === SUNDAY || holiday !== '',
+      isRed: dayTone(key) === 'holiday',
       holiday,
       nextDay: nextDayOf(key),
     });

@@ -22,44 +22,16 @@
   border-bottom: 1px solid var(--line);
 }
 
-.date-groups {
-  display: grid;
-  gap: 18px;
-  padding-top: 18px;
-}
-
-.date-group {
-  display: grid;
-  gap: 12px;
-}
-
-.date-heading {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.date-heading h2 {
-  margin: 0;
-  font-size: 17px;
-  font-weight: 700;
-}
-
 .match-list {
   display: grid;
-  gap: 12px;
-}
-
-.schedule-item {
-  position: relative;
-  display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding-top: 18px;
 }
 
 .card-action {
   position: absolute;
-  right: 2px;
-  bottom: 2px;
+  right: 4px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -77,7 +49,11 @@
 }
 
 .copy-button {
-  right: 38px;
+  top: 4px;
+}
+
+.hide-button {
+  bottom: 4px;
 }
 
 .copy-button:hover,
@@ -143,62 +119,79 @@
 }
 
 .schedule-card {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 18px;
-  align-items: start;
-  gap: 12px;
-  min-height: 102px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
   border: 1px solid var(--border-strong);
   border-radius: 12px;
-  padding: 15px 13px;
+  /* 右端に縦に並ぶ2つのボタンのぶんを空ける */
+  padding: 11px 46px 11px 13px;
   background: var(--bg-card);
   color: var(--text-main);
 }
 
-.match-info {
-  display: grid;
-  min-width: 0;
-  gap: 6px;
-}
-
-.match-info h3,
-.match-info p {
+.schedule-card h2,
+.schedule-card p {
   margin: 0;
+  line-height: 1.45;
 }
 
-/* 最後の行が、右下に並ぶ2つのボタンと重ならないようにする */
-.match-info > p:last-child {
-  margin-right: 70px;
-}
-
-.match-info h3 {
-  color: var(--text-strong);
+.schedule-card h2 {
   font-size: 16px;
   font-weight: 700;
-  line-height: 1.45;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.match-info p {
-  color: var(--text-main);
+.schedule-card p {
   font-size: 12px;
-  line-height: 1.45;
 }
 
-.match-info .provider {
-  color: var(--text-sub);
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.date-chip {
+  --tone: var(--text-sub);
+  flex: 0 0 auto;
+  border-radius: 6px;
+  /* 全角の閉じかっこの右側に空きがあるので、右の余白は狭くする */
+  padding: 1px 2px 1px 7px;
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
+  color: color-mix(in srgb, var(--tone) 70%, var(--text-strong));
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.date-chip.saturday {
+  --tone: var(--type-singles);
+}
+
+.date-chip.holiday {
+  --tone: var(--danger);
+}
+
+.provider,
+.detail-link,
+.venue {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.provider {
+  color: var(--text-sub);
 }
 
 .format {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 4px 6px;
 }
 
 .type-chip {
@@ -226,77 +219,45 @@
   color: var(--text-sub);
 }
 
-.detail-link {
-  color: var(--text-muted);
-}
-
-/* 押せる範囲を矢印の周りに広げ、右下のボタンとは重ならないようにする */
-.detail-link::after {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 40px;
-  width: 48px;
-  border-radius: 12px;
-  content: '';
-}
-
-.detail-link:hover,
-.detail-link:focus-visible {
-  color: var(--primary);
-}
-
-.detail-link:focus-visible {
-  outline: none;
-}
-
-.detail-link:focus-visible::after {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-}
-
+/* 押しやすいよう上下に広げる */
+.detail-link,
 .venue {
-  display: flex;
-  align-items: flex-start;
-  gap: 4px;
-  /* 押しやすいよう上下に広げる */
-  margin: -6px 0;
-  padding: 6px 0;
-  color: var(--text-sub);
+  margin: -4px 0;
+  padding: 4px 0;
   text-decoration: none;
 }
 
+.detail-link {
+  display: inline-block;
+  max-width: 100%;
+  color: var(--text-strong);
+  vertical-align: top;
+}
+
+/* 残りの幅が狭すぎて会場名が読めないときは、次の行に送る */
+.venue-cell {
+  display: flex;
+  flex: 1 1 72px;
+  min-width: 0;
+  color: var(--text-sub);
+}
+
+.venue {
+  color: inherit;
+}
+
+.detail-link:hover,
+.detail-link:focus-visible,
 .venue:hover,
 .venue:focus-visible {
   color: var(--primary);
   text-decoration: underline;
 }
 
-.venue span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.venue svg {
-  flex: 0 0 auto;
-  width: 14px;
-  height: 14px;
-  margin-top: 2px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-}
-
-.chevron {
-  display: block;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.8;
+.detail-link:focus-visible,
+.venue:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .error,
@@ -346,23 +307,6 @@
   .schedule-tools {
     padding-bottom: 14px;
   }
-
-  .schedule-card {
-    grid-template-columns: minmax(0, 1fr) 16px;
-    gap: 11px;
-    padding: 14px 11px;
-  }
-
-  /* 会場名が長くてもカードの幅を超えて広がらないようにする */
-  .match-info {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .venue span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 
 @media (min-width: 1200px) {
@@ -375,56 +319,26 @@
     padding-bottom: 20px;
   }
 
-  .date-groups {
-    gap: 26px;
-    padding-top: 26px;
-  }
-
-  .date-group {
-    grid-template-columns: 172px minmax(0, 1fr);
-    align-items: start;
-    gap: 24px;
-  }
-
-  .date-heading {
-    padding-top: 18px;
-  }
-
-  .date-heading h2 {
-    font-size: 20px;
-  }
-
   .match-list {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 16px;
+    padding-top: 26px;
   }
 
   .schedule-card {
-    grid-template-columns: minmax(0, 1fr) 20px;
-    gap: 15px;
-    min-height: 122px;
-    padding: 19px 17px;
-  }
-
-  .match-info {
     gap: 8px;
+    padding: 15px 50px 15px 17px;
   }
 
-  .match-info h3 {
+  .schedule-card h2 {
     font-size: 17px;
   }
 
-  .match-info p {
+  .schedule-card p {
     font-size: 14px;
   }
 
-  .venue svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .chevron {
-    width: 20px;
-    height: 20px;
+  .date-chip {
+    font-size: 16px;
   }
 }
