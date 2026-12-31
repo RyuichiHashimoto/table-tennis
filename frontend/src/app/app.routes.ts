@@ -1,6 +1,8 @@
 import { Routes } from '@angular/router';
 import { runtimeConfig } from './core/config/runtime-config';
 import { AnalysisPageComponent } from './features/analysis/pages/analysis-page.component';
+import { PrivacyPageComponent } from './features/legal/pages/privacy-page/privacy-page.component';
+import { TermsPageComponent } from './features/legal/pages/terms-page/terms-page.component';
 import { MatchInputPageComponent } from './features/match/pages/match-input-page/match-input-page.component';
 import { MatchesListPageComponent } from './features/match-list/pages/matches-list-page.component';
 import { MatchSummaryPageComponent } from './features/match/pages/match-summary-page/match-summary-page.component';
@@ -44,6 +46,8 @@ export const appRoutes: Routes = [
       { path: 'display', component: DisplaySettingsPageComponent },
     ],
   },
+  { path: 'terms', component: TermsPageComponent },
+  { path: 'privacy', component: PrivacyPageComponent },
   { path: 'match/:uuid/summary', component: MatchSummaryPageComponent },
   { path: 'match/:uuid/edit', component: MatchInputPageComponent },
   { path: 'match/:uuid/mobile-preview', component: MobileMatchPreviewPageComponent },

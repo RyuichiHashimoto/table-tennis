@@ -23,6 +23,8 @@ export class NavigationMenuComponent {
     { path: '/settings/tags', label: 'タグ設定' },
     { path: '/settings/tournaments', label: '大会日程設定' },
     { path: '/settings/display', label: '表示設定' },
+    { path: '/terms', label: '利用規約' },
+    { path: '/privacy', label: 'プライバシーポリシー' },
     ...(runtimeConfig.isPublic ? [] : [{ path: '/developer', label: 'デバッグ' }]),
   ];
 
