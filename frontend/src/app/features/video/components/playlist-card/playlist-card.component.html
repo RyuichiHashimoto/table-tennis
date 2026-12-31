@@ -16,7 +16,8 @@
         <strong>{{ playlist.title }}</strong>
         <span class="playlist-meta">
           <time *ngIf="playlist.heldOn" [attr.datetime]="playlist.heldOn">{{ playlist.heldOn | date: 'yyyy/MM/dd' }}</time>
-          <span>{{ countLabel }}</span>
+          <span *ngIf="!playlist.videos">動画は未取得</span>
+          <span *ngIf="members" class="playlist-members">{{ members }}</span>
           <span
             *ngIf="hasUnseparated"
             class="warning-mark"
@@ -60,6 +61,7 @@
   <p *ngIf="refreshing" class="card-note" role="status">動画を更新しています…</p>
 
   <div class="card-body" *ngIf="expanded">
+    <p *ngIf="members" class="card-note">参加：{{ members }}</p>
     <p *ngIf="hasUnseparated" class="card-note warning-note">「!」の動画は、名前が「○○ VS △△」の形になっていません。</p>
     <p *ngIf="!playlist.videos" class="card-note">「⋯」の「動画を更新」を押すと、動画の一覧を取得します。</p>
     <ul class="video-list" *ngIf="videos.length">

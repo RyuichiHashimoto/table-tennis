@@ -70,6 +70,7 @@
 
 .playlist-info {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px;
 }
 
@@ -82,11 +83,19 @@
 
 .playlist-meta {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: 10px;
+  min-width: 0;
   color: var(--text-sub);
   font-size: var(--font-size-label);
+  white-space: nowrap;
+}
+
+/* 入りきらない名前は「…」で省略し、カードの高さを揃える */
+.playlist-members {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .warning-mark {
@@ -226,4 +235,16 @@
   color: var(--text-sub);
   font-size: var(--font-size-label);
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 480px) {
+  /* 狭い画面では、メンバー名の幅を優先する */
+  .playlist-meta time {
+    display: none;
+  }
+
+  /* 大会名が1行でも2行分の高さを取り、カードの高さを揃える（1行 = 1.45em） */
+  .playlist-info strong {
+    min-height: calc(1.45em * 2);
+  }
 }
