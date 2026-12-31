@@ -1,0 +1,186 @@
+"""外から使う関数。打法名から担当のフォルダを選び、共通の処理とつなぐ。"""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+import math
+from pathlib import Path
+
+from stroke_analysis.common.backends import DEFAULT_BACKEND, resolve_backend
+from stroke_analysis.common.backends.base import PoseBackend
+from stroke_analysis.common.candidates import read_candidates, write_candidates, write_contact_sheets
+from stroke_analysis.common.config import DETECTION_MIN_CONFIDENCE, MIN_KEYPOINT_CONFIDENCE, NOTE_2D, SwingParams
+from stroke_analysis.common.errors import StrokeAnalysisError
+from stroke_analysis.common.overlay import write_overlay
+from stroke_analysis.common.players import write_players
+from stroke_analysis.common.pose import load_pose, track_pose
+from stroke_analysis.common.schemas import (
+    HANDS,
+    PlayerBox,
+    PlayerPick,
+    PoseSequence,
+    ProgressCallback,
+    Summary,
+    SwingCandidate,
+    SwingMetrics,
+    VideoInfo,
+)
+from stroke_analysis.common.summary import summarize_scenes, write_scene_csv, write_summary_csv
+from stroke_analysis.common.swings import find_swings, wrist_speed
+from stroke_analysis.common.video import convert_video, load_video_info
+from stroke_analysis.common.workdir import WorkDir, file_digest, read_json, write_json
+from stroke_analysis.strokes import DEFAULT_STROKE, get_stroke
+from stroke_analysis.strokes.base import Stroke
+
+PathLike = str | Path
+
+
+def prepare_video(
+    input_path: PathLike,
+    work_dir: PathLike,
+    fps: float | None = None,
+    overwrite: bool = False,
+    on_progress: ProgressCallback | None = None,
+) -> VideoInfo:
+    """mp4・mov を、向きを直した H.264 の固定フレームレートの動画に変換する。"""
+    return convert_video(Path(input_path), WorkDir(work_dir), fps, overwrite, on_progress)
+
+
+def list_players(
+    work_dir: PathLike, time_sec: float, backend: str | PoseBackend = DEFAULT_BACKEND
+) -> list[PlayerBox]:
+    """指定した時刻の画像に、人物の枠と番号を描いて保存する。"""
+    return write_players(WorkDir(work_dir), time_sec, resolve_backend(backend))
+
+
+def estimate_pose(
+    work_dir: PathLike,
+    picks: list[PlayerPick],
+    backend: str | PoseBackend = DEFAULT_BACKEND,
+    on_progress: ProgressCallback | None = None,
+) -> PoseSequence:
+    """番号で選んだ選手を追い、全フレームの関節を保存する。見失った区間は欠損にする。"""
+    return track_pose(WorkDir(work_dir), picks, backend, on_progress)
+
+
+def detect_swings(
+    work_dir: PathLike,
+    hand: str,
+    params: SwingParams | None = None,
+    stroke: str = DEFAULT_STROKE,
+    min_confidence: float = DETECTION_MIN_CONFIDENCE,
+    overwrite: bool = False,
+    on_progress: ProgressCallback | None = None,
+) -> list[SwingCandidate]:
+    """手首が速く動いた場面を探し、candidates.csv とコマ送り画像を作る。"""
+    work = WorkDir(work_dir)
+    if hand not in HANDS:
+        raise StrokeAnalysisError(f"利き手は {' か '.join(HANDS)} で指定してください: {hand}")
+    if work.candidates.exists() and not overwrite:
+        raise StrokeAnalysisError(
+            f"{work.candidates} があります。書き込んだラベルを消してやり直すときだけ --overwrite を付けてください"
+        )
+    params = params or get_stroke(stroke).swing_params
+    pose = load_pose(work)
+    speed = wrist_speed(pose, hand, min_confidence, params.smooth_window_sec, params.smooth_order)
+    candidates = find_swings(speed, pose.fps, params)
+    write_contact_sheets(work, pose, candidates, on_progress)
+    write_json(work.settings, {"hand": hand, "detection": asdict(params), "min_confidence": min_confidence})
+    write_candidates(work.candidates, candidates)
+    return candidates
+
+
+def compute_metrics(
+    work_dir: PathLike,
+    hand: str | None = None,
+    min_confidence: float = MIN_KEYPOINT_CONFIDENCE,
+    stroke: str = DEFAULT_STROKE,
+) -> list[SwingMetrics]:
+    """ラベルを付けた場面の指標を計算する。hand を省くと、候補を探したときの利き手を使う。"""
+    work, spec = WorkDir(work_dir), get_stroke(stroke)
+    pose, scenes = load_pose(work), _labeled_scenes(work, spec)
+    if hand is None:
+        hand = read_json(work.require(work.settings, "detect"))["hand"]
+    if hand not in HANDS:
+        raise StrokeAnalysisError(f"利き手は {' か '.join(HANDS)} で指定してください: {hand}")
+    results = [spec.compute(pose, scene, hand, min_confidence) for scene in scenes]
+    write_json(
+        _metrics_path(work, spec),
+        {
+            "note": NOTE_2D,
+            "stroke": spec.name,
+            "hand": hand,
+            "min_confidence": min_confidence,
+            "inputs": _inputs(work, scenes),
+            "scenes": [
+                {
+                    "id": r.id,
+                    "peak_sec": r.peak_sec,
+                    "values": {name: v if math.isfinite(v) else None for name, v in r.values.items()},
+                }
+                for r in results
+            ],
+        },
+    )
+    return results
+
+
+def render_overlay(
+    work_dir: PathLike,
+    speed: float = 0.25,
+    stroke: str = DEFAULT_STROKE,
+    min_confidence: float = MIN_KEYPOINT_CONFIDENCE,
+    on_progress: ProgressCallback | None = None,
+) -> Path:
+    """ラベルを付けた場面をつないだ、骨格付きのスロー動画を作る。"""
+    if not 0.05 <= speed <= 1:
+        raise StrokeAnalysisError("速さは 0.05〜1 で指定してください")
+    work, spec = WorkDir(work_dir), get_stroke(stroke)
+    return write_overlay(
+        work,
+        load_pose(work),
+        _labeled_scenes(work, spec),
+        label=spec.label,
+        output=work.stroke_dir(spec.name) / f"{spec.name}_slow.mp4",
+        speed=speed,
+        min_confidence=min_confidence,
+        hit_window_sec=spec.hit_window_sec,
+        on_progress=on_progress,
+    )
+
+
+def summarize(work_dir: PathLike, stroke: str = DEFAULT_STROKE) -> Summary:
+    """場面ごとの CSV と、全体の中央値・四分位範囲の CSV を作る。"""
+    work, spec = WorkDir(work_dir), get_stroke(stroke)
+    data = read_json(work.require(_metrics_path(work, spec), "metrics"))
+    if data["inputs"] != _inputs(work, _labeled_scenes(work, spec)):
+        raise StrokeAnalysisError(
+            "指標を計算した後に、candidates.csv か骨格推定の結果が変わっています。`stroke metrics` をやり直してください"
+        )
+    scenes = [
+        SwingMetrics(s["id"], s["peak_sec"], {n: math.nan if v is None else v for n, v in s["values"].items()})
+        for s in data["scenes"]
+    ]
+    summary = summarize_scenes(spec.name, scenes, spec.metric_fields)
+    folder = work.stroke_dir(spec.name)
+    write_scene_csv(folder / "metrics.csv", scenes, spec.metric_fields)
+    write_summary_csv(folder / "summary.csv", summary)
+    return summary
+
+
+def _metrics_path(work: WorkDir, spec: Stroke) -> Path:
+    return work.stroke_dir(spec.name) / "metrics.json"
+
+
+def _labeled_scenes(work: WorkDir, spec: Stroke) -> list[SwingCandidate]:
+    work.require(work.candidates, "detect")
+    candidates = read_candidates(work.candidates, spec.swing_params, load_video_info(work).duration_sec)
+    scenes = [c for c in candidates if c.label == spec.label]
+    if not scenes:
+        raise StrokeAnalysisError(f"{work.candidates} の label 欄に {spec.label} と書いた行がありません")
+    return scenes
+
+
+def _inputs(work: WorkDir, scenes: list[SwingCandidate]) -> dict:
+    """計算に使った入力。古い指標を集計しないための照合に使う。"""
+    return {"pose": file_digest(work.pose), "scenes": [asdict(s) for s in scenes]}
