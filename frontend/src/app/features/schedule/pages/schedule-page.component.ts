@@ -10,7 +10,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
-import { dateLabel, monthOf } from '../components/schedule-calendar/calendar-dates';
+import { DayTone, dateLabel, dayTone, monthOf, shortDateLabel } from '../components/schedule-calendar/calendar-dates';
 import { ScheduleFiltersComponent } from '../components/schedule-filters/schedule-filters.component';
 import {
   ScheduleFormat,
@@ -38,10 +38,11 @@ interface ScheduledMatch extends ScheduleFormat {
   fetched_at: string;
 }
 
-interface ScheduleGroup {
-  key: string;
-  label: string;
-  matches: ScheduledMatch[];
+/** 一覧のカード1枚ぶん */
+interface ScheduleCard {
+  match: ScheduledMatch;
+  dateLabel: string;
+  dayTone: DayTone;
 }
 
 /** 一覧の下に、閉じた状態で置く大会のまとまり */
@@ -91,22 +92,13 @@ export class SchedulePageComponent implements OnInit {
     private readonly toast: ToastService,
   ) {}
 
-  get groupedMatches(): ScheduleGroup[] {
-    const filtered = this.listedMatches.filter((match) => this.matchesSelectedDate(match));
-
-    const groups = new Map<string, ScheduledMatch[]>();
-    for (const match of filtered) {
-      const key = this.formatDateKey(match.starts_at);
-      const existing = groups.get(key) ?? [];
-      existing.push(match);
-      groups.set(key, existing);
-    }
-
-    return Array.from(groups, ([key, matches]) => ({
-      key,
-      label: dateLabel(key),
-      matches,
-    }));
+  get cards(): ScheduleCard[] {
+    return this.listedMatches
+      .filter((match) => this.matchesSelectedDate(match))
+      .map((match) => {
+        const key = this.formatDateKey(match.starts_at);
+        return { match, dateLabel: shortDateLabel(key), dayTone: dayTone(key) };
+      });
   }
 
   /** カレンダーに出す件数。日付以外の条件を一覧とそろえる。 */
@@ -148,7 +140,7 @@ export class SchedulePageComponent implements OnInit {
   trackById(_index: number, match: ScheduledMatch): number { return match.id; }
 
   /** 画面の更新のたびに一覧を作り直して、フォーカスが外れるのを防ぐ。 */
-  trackByKey(_index: number, group: ScheduleGroup): string { return group.key; }
+  trackByCard(_index: number, card: ScheduleCard): number { return card.match.id; }
 
   async ngOnInit(): Promise<void> { await this.load(); }
 

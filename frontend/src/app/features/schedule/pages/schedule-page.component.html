@@ -19,80 +19,64 @@
   <p *ngIf="error" class="error" role="alert">{{ error }}</p>
   <p *ngIf="loading" class="loading-state">日程を読み込んでいます…</p>
 
-  <div class="date-groups" *ngIf="!loading && groupedMatches.length; else emptyState">
-    <section class="date-group" *ngFor="let group of groupedMatches; trackBy: trackByKey">
-      <header class="date-heading">
-        <h2>{{ group.label }}</h2>
-      </header>
-
-      <div class="match-list">
-        <div class="schedule-item" *ngFor="let match of group.matches">
-          <div class="schedule-card">
-            <div class="match-info">
-              <p class="provider">{{ match.provider_name }}</p>
-              <h3>{{ match.title }}</h3>
-              <p class="format">
-                <span class="type-chip" *ngFor="let type of match.event_types" [ngClass]="type">{{ typeLabel(type, match) }}</span>
-                <span class="type-chip unknown" *ngIf="!match.event_types.length">出場形式 要確認</span>
-                <span class="entry-note">{{ entryNote(match) }}</span>
-              </p>
-              <p *ngIf="match.venue">
-                <a
-                  class="venue"
-                  [href]="mapUrl(match)"
-                  (click)="externalLink.onLinkClick($event, mapPrompt(match))"
-                  (auxclick)="externalLink.onLinkClick($event, mapPrompt(match))"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  [attr.aria-label]="match.venue + ' ' + locationLabel(match) + 'をGoogleマップで見る'"
-                  title="Googleマップで見る"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
-                    <circle cx="12" cy="10" r="2.5"></circle>
-                  </svg>
-                  <span>{{ match.venue }} {{ locationLabel(match) }}</span>
-                </a>
-              </p>
-            </div>
-
+  <div class="match-list" *ngIf="!loading && cards.length; else emptyState">
+    <ng-container *ngFor="let card of cards; trackBy: trackByCard">
+      <article class="schedule-card" *ngIf="card.match as match">
+        <p class="card-head">
+          <span class="date-chip" [ngClass]="card.dayTone">{{ card.dateLabel }}</span>
+          <span class="provider">{{ match.provider_name }}</span>
+        </p>
+        <h2>
+          <a
+            class="detail-link"
+            [href]="match.source_url"
+            (click)="externalLink.onLinkClick($event)"
+            (auxclick)="externalLink.onLinkClick($event)"
+            target="_blank"
+            rel="noopener noreferrer"
+            [attr.aria-label]="match.title + 'の大会ページを見る'"
+            [title]="match.title"
+          >{{ match.title }}</a>
+        </h2>
+        <p class="format">
+          <span class="type-chip" *ngFor="let type of match.event_types" [ngClass]="type">{{ typeLabel(type, match) }}</span>
+          <span class="type-chip unknown" *ngIf="!match.event_types.length">出場形式 要確認</span>
+          <span class="entry-note">{{ entryNote(match) }}</span>
+          <span class="venue-cell" *ngIf="match.venue">
+            <span aria-hidden="true">・</span>
             <a
-              class="detail-link"
-              [href]="match.source_url"
-              (click)="externalLink.onLinkClick($event)"
-              (auxclick)="externalLink.onLinkClick($event)"
+              class="venue"
+              [href]="mapUrl(match)"
+              (click)="externalLink.onLinkClick($event, mapPrompt(match))"
+              (auxclick)="externalLink.onLinkClick($event, mapPrompt(match))"
               target="_blank"
               rel="noopener noreferrer"
-              [attr.aria-label]="match.title + 'の大会ページを見る'"
-              title="大会ページを見る"
-            >
-              <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="m9 5 7 7-7 7"></path>
-              </svg>
-            </a>
-          </div>
-          <button
-            type="button"
-            class="card-action copy-button"
-            [attr.aria-label]="match.title + 'のリンクをコピー'"
-            title="リンクをコピー"
-            (click)="copyLink(match)"
-          >
-            <lucide-icon [img]="LinkIcon" [size]="17" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
-          </button>
-          <button
-            type="button"
-            class="card-action hide-button"
-            [disabled]="updatingId !== null"
-            [attr.aria-label]="match.title + 'を非表示にする'"
-            title="非表示にする"
-            (click)="pendingHide = match"
-          >
-            <ui-eye-off-icon [size]="17"></ui-eye-off-icon>
-          </button>
-        </div>
-      </div>
-    </section>
+              [attr.aria-label]="match.venue + ' ' + locationLabel(match) + 'をGoogleマップで見る'"
+              title="Googleマップで見る"
+            >{{ match.venue }} {{ locationLabel(match) }}</a>
+          </span>
+        </p>
+        <button
+          type="button"
+          class="card-action copy-button"
+          [attr.aria-label]="match.title + 'のリンクをコピー'"
+          title="リンクをコピー"
+          (click)="copyLink(match)"
+        >
+          <lucide-icon [img]="LinkIcon" [size]="17" [strokeWidth]="2" aria-hidden="true"></lucide-icon>
+        </button>
+        <button
+          type="button"
+          class="card-action hide-button"
+          [disabled]="updatingId !== null"
+          [attr.aria-label]="match.title + 'を非表示にする'"
+          title="非表示にする"
+          (click)="pendingHide = match"
+        >
+          <ui-eye-off-icon [size]="17"></ui-eye-off-icon>
+        </button>
+      </article>
+    </ng-container>
   </div>
 
   <div class="extra-sections" *ngIf="!loading && extraSections.length">
