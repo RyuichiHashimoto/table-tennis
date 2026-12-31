@@ -38,7 +38,7 @@ export function matchesType(format: ScheduleFormat, filter: ScheduleTypeFilter):
   return filter === 'all' || format.event_types.includes(filter);
 }
 
-/** 種目のチップの文字。団体戦には形式を付ける。 */
+/** 出場形式のチップの文字。団体戦には形式を付ける。 */
 export function typeLabel(type: ScheduleEventType, format: ScheduleFormat): string {
   return type === 'team' && format.team_format ? `${TYPE_LABELS.team} ${format.team_format}` : TYPE_LABELS[type];
 }

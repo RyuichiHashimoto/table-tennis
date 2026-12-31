@@ -10,16 +10,17 @@ import { ToastService } from '../../../core/services/toast.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
+import { dateLabel, monthOf } from '../components/schedule-calendar/calendar-dates';
+import { ScheduleFiltersComponent } from '../components/schedule-filters/schedule-filters.component';
 import {
   ScheduleFormat,
   ScheduleTypeFilter,
-  TYPE_FILTER_OPTIONS,
   canMenEnter,
   entryNote,
   matchesType,
   typeLabel,
 } from './schedule-format';
-import { ScheduleSourceCategory, scheduleSourceCategory } from './schedule-source';
+import { ScheduleSourceFilter, scheduleSourceCategory } from './schedule-source';
 import { venueMapUrl } from './venue-map-url';
 
 interface ScheduledMatch extends ScheduleFormat {
@@ -36,8 +37,6 @@ interface ScheduledMatch extends ScheduleFormat {
   provider_name: string;
   fetched_at: string;
 }
-
-type ScheduleFilter = 'all' | ScheduleSourceCategory;
 
 interface ScheduleGroup {
   key: string;
@@ -62,6 +61,7 @@ interface ScheduleExtraSection {
     LucideAngularModule,
     ConfirmModalComponent,
     EyeOffIconComponent,
+    ScheduleFiltersComponent,
     SearchFilterBarComponent,
   ],
   templateUrl: './schedule-page.component.html',
@@ -75,18 +75,12 @@ export class SchedulePageComponent implements OnInit {
   loading = false;
   error = '';
   searchQuery = '';
-  showFilters = true;
-  activeFilter: ScheduleFilter = 'all';
+  activeFilter: ScheduleSourceFilter = 'all';
   activeType: ScheduleTypeFilter = 'all';
+  /** カレンダーで選んだ日（YYYY-MM-DD）。空なら日付では絞り込まない */
+  selectedDates: readonly string[] = [];
   readonly openSections = new Set<ScheduleExtraSection['key']>();
 
-  readonly filterOptions: ReadonlyArray<{ label: string; value: ScheduleFilter }> = [
-    { label: 'すべて', value: 'all' },
-    { label: '協会・連盟', value: 'association' },
-    { label: 'P4match', value: 'p4match' },
-    { label: 'i2u', value: 'i2unet' },
-  ];
-  readonly typeOptions = TYPE_FILTER_OPTIONS;
   readonly typeLabel = typeLabel;
   readonly entryNote = entryNote;
   readonly LinkIcon = Link;
@@ -98,7 +92,7 @@ export class SchedulePageComponent implements OnInit {
   ) {}
 
   get groupedMatches(): ScheduleGroup[] {
-    const filtered = this.searchedMatches.filter((match) => canMenEnter(match) && matchesType(match, this.activeType));
+    const filtered = this.listedMatches.filter((match) => this.matchesSelectedDate(match));
 
     const groups = new Map<string, ScheduledMatch[]>();
     for (const match of filtered) {
@@ -110,18 +104,35 @@ export class SchedulePageComponent implements OnInit {
 
     return Array.from(groups, ([key, matches]) => ({
       key,
-      label: this.formatDateLabel(matches[0].starts_at),
+      label: dateLabel(key),
       matches,
     }));
   }
 
-  /** 一覧に出さなかった大会。検索と情報源の条件に合うものだけを、理由ごとに分ける。 */
+  /** カレンダーに出す件数。日付以外の条件を一覧とそろえる。 */
+  get matchCounts(): ReadonlyMap<string, number> {
+    const counts = new Map<string, number>();
+    for (const match of this.listedMatches) {
+      const key = this.formatDateKey(match.starts_at);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  /** カレンダーで移動できる月の範囲。検索で月が動かないよう、絞り込む前の大会で決める。 */
+  get monthRange(): { first: string; last: string } | null {
+    const months = this.matches.map((match) => monthOf(this.formatDateKey(match.starts_at))).sort();
+    if (!months.length) return null;
+    return { first: months[0], last: months[months.length - 1] };
+  }
+
+  /** 一覧に出さなかった大会。検索・主催・日付の条件に合うものだけを、理由ごとに分ける。 */
   get extraSections(): ScheduleExtraSection[] {
-    const searched = this.searchedMatches;
+    const searched = this.searchedMatches.filter((match) => this.matchesSelectedDate(match));
     const unknownType =
       this.activeType === 'all' ? [] : searched.filter((match) => canMenEnter(match) && !match.event_types.length);
     const sections: ScheduleExtraSection[] = [
-      { key: 'unknownType', label: '種目が不明な大会', matches: unknownType },
+      { key: 'unknownType', label: '出場形式が不明な大会', matches: unknownType },
       { key: 'excluded', label: '男性のみでは出られない大会', matches: searched.filter((match) => !canMenEnter(match)) },
       { key: 'hidden', label: '非表示にした日程', matches: this.hiddenMatches },
     ];
@@ -151,7 +162,7 @@ export class SchedulePageComponent implements OnInit {
     return [match.prefecture, match.city].filter(Boolean).join(' ') || '所在地不明';
   }
 
-  formatDate(value: string): string { return this.formatDateLabel(value); }
+  formatDate(value: string): string { return dateLabel(this.formatDateKey(value)); }
 
   /** 大会ページの URL をコピーする。CDK を使うのは、http で開いたスマホでも動くようにするため。 */
   copyLink(match: ScheduledMatch): void {
@@ -200,17 +211,17 @@ export class SchedulePageComponent implements OnInit {
     return `${part('year')}-${part('month')}-${part('day')}`;
   }
 
-  private formatDateLabel(value: string): string {
-    const parts = new Intl.DateTimeFormat('ja-JP', {
-      month: 'numeric',
-      day: 'numeric',
-      weekday: 'short',
-    }).formatToParts(new Date(value));
-    const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
-    return `${part('month')}月${part('day')}日（${part('weekday')}）`;
+  /** 選んだ日のどれかに当たれば true。 */
+  private matchesSelectedDate(match: ScheduledMatch): boolean {
+    return !this.selectedDates.length || this.selectedDates.includes(this.formatDateKey(match.starts_at));
   }
 
-  /** 検索の文字と情報源で絞り込んだ大会。 */
+  /** 日付で絞り込む前の、一覧に出す大会。 */
+  private get listedMatches(): ScheduledMatch[] {
+    return this.searchedMatches.filter((match) => canMenEnter(match) && matchesType(match, this.activeType));
+  }
+
+  /** 検索の文字と主催で絞り込んだ大会。 */
   private get searchedMatches(): ScheduledMatch[] {
     const query = this.normalize(this.searchQuery);
     return this.matches.filter((match) => {

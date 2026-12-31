@@ -1,0 +1,48 @@
+<section class="calendar" aria-label="大会カレンダー">
+  <button
+    type="button"
+    class="month-button previous"
+    aria-label="前の月"
+    [disabled]="!canGoPrevious"
+    (click)="moveMonth(-1)"
+  >
+    <lucide-icon [img]="PreviousIcon" [size]="20" aria-hidden="true"></lucide-icon>
+  </button>
+  <button type="button" class="month-button next" aria-label="次の月" [disabled]="!canGoNext" (click)="moveMonth(1)">
+    <lucide-icon [img]="NextIcon" [size]="20" aria-hidden="true"></lucide-icon>
+  </button>
+
+  <div class="months">
+    <section class="month" *ngFor="let month of months; trackBy: trackByKey" [attr.aria-label]="month.label">
+      <h2 aria-live="polite">{{ month.label }}</h2>
+      <div class="days">
+        <span
+          class="weekday"
+          *ngFor="let weekday of weekdays; last as isSunday"
+          [class.red]="isSunday"
+          aria-hidden="true"
+        >{{ weekday }}</span>
+        <span *ngFor="let blank of month.leadingBlanks"></span>
+        <button
+          type="button"
+          class="day"
+          *ngFor="let day of month.days; trackBy: trackByKey"
+          [class.red]="day.isRed"
+          [class.has-matches]="counts.has(day.key)"
+          [class.selected]="isSelected(day)"
+          [disabled]="isDisabled(day)"
+          [attr.aria-pressed]="isSelected(day)"
+          [attr.aria-label]="dayLabel(day)"
+          [title]="day.holiday"
+          (click)="toggleDate(day)"
+        >
+          <span class="day-number">{{ day.day }}</span>
+          <span class="count" *ngIf="counts.get(day.key) as count">{{ count }}件</span>
+          <span class="next-off-mark" *ngIf="day.nextDay.isDayOff && counts.has(day.key)"></span>
+        </button>
+      </div>
+    </section>
+  </div>
+
+  <p class="legend"><span class="next-off-mark"></span>翌日が休み（土日・祝日）</p>
+</section>
