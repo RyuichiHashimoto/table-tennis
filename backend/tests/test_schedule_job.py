@@ -27,6 +27,7 @@ from jobs.schedule.schemas import (
     SourceImportResult,
     SourcePageCache,
     StoredSchedule,
+    PlaceLookupSummary,
     VenueLookupSummary,
 )
 from jobs.schedule.service import (
@@ -404,6 +405,7 @@ class SourceSecurityTest(unittest.TestCase):
             _validate_source_url("https://other.example/events", ["example.com"])
 
 
+@patch("jobs.schedule.service.update_venue_places", new=PlaceLookupSummary)
 @patch("jobs.schedule.service.lookup_pending_venues", new=lambda _urls: VenueLookupSummary())
 class ScheduleServiceTest(unittest.TestCase):
     @patch("jobs.schedule.service.record_source_result")
@@ -414,6 +416,15 @@ class ScheduleServiceTest(unittest.TestCase):
             summary = run_schedule_import(["https://a.example/x"], mode="url")
         self.assertTrue(summary.succeeded)
         self.assertEqual(["db down"], summary.venues.errors)
+
+    @patch("jobs.schedule.service.record_source_result")
+    @patch("jobs.schedule.service._import_source", return_value=SourceImportResult(source_url="https://a.example/x"))
+    @patch("jobs.schedule.service.schedule_job_lock", return_value=nullcontext(True))
+    def test_place_lookup_failure_does_not_fail_import(self, *_mocks: object) -> None:
+        with patch("jobs.schedule.service.update_venue_places", side_effect=RuntimeError("api down")):
+            summary = run_schedule_import(["https://a.example/x"], mode="url")
+        self.assertTrue(summary.succeeded)
+        self.assertEqual(["api down"], summary.places.errors)
 
     @patch("jobs.schedule.service.record_source_result")
     @patch("jobs.schedule.service._import_source")

@@ -24,6 +24,7 @@ Web検索して公式ページを発見する `agent` モードがあります�
 | `event_format.py` | 種目・団体戦の形式・人数・男女の条件を文字列から読み取り、LLM の結果と合わせる | 文字列・`ExtractedEvent` → `EventFormat` |
 | `details.py` | 会場・開始時刻・申込締切日・種目・男女の条件のどれかが一覧に無い大会を、リンク先（要項の PDF など）の情報で補う | `ScheduleRecord` → `ScheduleRecord` |
 | `venues.py` | 会場の所在地（都道府県・市区町村）をWeb検索で調べる | `PendingVenue` → `VenueLocation` |
+| `places.py` | 会場の位置（緯度経度）を Google の Places API で調べる | 都道府県・市区町村・会場名 → `Place` |
 | `prefectures.py` | 都道府県名の一覧と、文字列からの読み取り | 文字列 → 都道府県名 |
 | `matching.py` | 大会以外と判定した催しの登録済みの行を探す。また、LLMで読んだ大会を登録済みの大会と照合し、同じ大会なら `external_id` を引き継ぐ | `ScheduleRecord` → `ScheduleRecord` |
 | `schemas.py` | 入出力データの型、必須項目、日時などを検証する | Pydanticモデル |
@@ -421,6 +422,26 @@ LLM で読む収集元で、**今後の大会の会場・開始時刻・申込�
 - 失敗しても日程の保存と終了コードには影響しません。件数とエラーは実行結果の `venues` に出ます。
 - モデルは `SCHEDULE_AGENT_MODEL`、無ければ `OPENAI_MODEL` を使います。
 - 間違った所在地を直すときは、`schedule_venues` の該当する行を消すと次の回に調べ直します。`city` を直接書き換えてもかまいません。
+
+## 会場の位置（Google の Places API）
+
+所在地を調べたあと、日程の地図に出す会場の位置を調べます（`places.py`）。`GOOGLE_PLACES_API_KEY` が無ければ調べません。
+
+- **検索は会場ごとに 1 度だけです。** 「都道府県 市区町村 会場名」で検索した 1 位の `place_id` を `venue_places` テーブルに残し、次の回からはそれを使います。
+- 1 位が施設でないときや、住所の市区町村が会場の所在地と違うときは採用しません。`place_id` を空にして登録し、自動では検索し直しません。
+- 緯度経度は Google の規約で 30 日までしか保存できません。14 日を過ぎたら `place_id` を指定して取り直し、取り直せなければ 22 日を過ぎた時点で消します。**週 1 回は収集を実行してください。**
+- 市区町村が不明な会場は、所在地が分かるまで検索しません。
+- 失敗しても日程の保存と終了コードには影響しません。件数とエラーは実行結果の `places` に出ます。
+- 取得した位置は、Google マップ以外の地図に載せられません。
+
+間違った位置を直すときは、[Place ID Finder](https://developers.google.com/maps/documentation/javascript/examples/places-placeid-finder) で正しい番号を調べ、`place_id` を書き換えます。次の回に位置を取り直します。
+
+```sql
+UPDATE venue_places SET place_id = '正しい番号'
+WHERE prefecture = '大阪府' AND city = '吹田市' AND venue = '吹田卓球センター';
+```
+
+検索からやり直すときは、該当する行を消します。
 
 ## LLM 抽出の省略（本文ハッシュ）
 

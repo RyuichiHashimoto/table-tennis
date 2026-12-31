@@ -210,6 +210,20 @@ class VenueLookupSummary(BaseModel):
     errors: list[str] = Field(default_factory=list)
 
 
+class PlaceLookupSummary(BaseModel):
+    """会場の緯度経度を調べた結果の件数。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    # API キーが無く、何も調べなかったら True
+    skipped: bool = False
+    registered: int = 0
+    # 検索しても決められず、place_id を空で登録した会場
+    undecided: int = 0
+    located: int = 0
+    errors: list[str] = Field(default_factory=list)
+
+
 class SourceImportResult(BaseModel):
     """収集元1件の実行結果。"""
 
@@ -232,6 +246,7 @@ class JobSummary(BaseModel):
     finished_at: datetime
     results: list[SourceImportResult]
     venues: VenueLookupSummary = Field(default_factory=VenueLookupSummary)
+    places: PlaceLookupSummary = Field(default_factory=PlaceLookupSummary)
 
     @property
     def succeeded(self) -> bool:

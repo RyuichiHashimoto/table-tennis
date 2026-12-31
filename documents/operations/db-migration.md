@@ -34,6 +34,7 @@ backend は起動の前に `python -m table_tennis_backend.common.migrate` を�
 | 0009 | `video_playlists`（動画ページに並べる YouTube の再生リスト） |
 | 0010 | `video_playlists.videos`（再生リストに入っている動画の一覧） |
 | 0011 | `scheduled_matches` の `event_types`・`team_format`・`team_size`・`gender_rule`（種目と参加の条件） |
+| 0012 | `venue_places`（会場の Google の場所の番号と緯度経度） |
 
 ## 新しい版を作る
 
