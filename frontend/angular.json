@@ -19,6 +19,9 @@
               "zone.js"
             ],
             "tsConfig": "tsconfig.app.json",
+            "allowedCommonJsDependencies": [
+              "@holiday-jp/holiday_jp"
+            ],
             "assets": [
               {
                 "glob": "**/*",

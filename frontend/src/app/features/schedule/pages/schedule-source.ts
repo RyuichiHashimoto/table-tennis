@@ -11,3 +11,12 @@ export function scheduleSourceCategory(providerUrl: string): ScheduleSourceCateg
   const matched = DOMAIN_CATEGORIES.find(({ domain }) => host === domain || host.endsWith(`.${domain}`));
   return matched?.category ?? 'association';
 }
+
+export type ScheduleSourceFilter = 'all' | ScheduleSourceCategory;
+
+export const SOURCE_FILTER_OPTIONS: ReadonlyArray<{ label: string; value: ScheduleSourceFilter }> = [
+  { label: 'すべて', value: 'all' },
+  { label: '協会・連盟', value: 'association' },
+  { label: 'P4match', value: 'p4match' },
+  { label: 'i2u', value: 'i2unet' },
+];

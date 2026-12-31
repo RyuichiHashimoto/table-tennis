@@ -1,0 +1,79 @@
+<div class="schedule-filters" (keydown.escape)="close()">
+  <div class="menu-buttons">
+    <button
+      #sourceButton
+      type="button"
+      class="menu-button"
+      [class.filtered]="source !== 'all'"
+      [attr.aria-expanded]="openMenu === 'source'"
+      (click)="toggleMenu('source', sourceButton)"
+    >
+      <span class="menu-name">情報源 <span aria-hidden="true">{{ openMenu === 'source' ? '▲' : '▼' }}</span></span>
+      <span class="menu-value">{{ sourceLabel }}</span>
+    </button>
+    <button
+      #typeButton
+      type="button"
+      class="menu-button"
+      [class.filtered]="type !== 'all'"
+      [attr.aria-expanded]="openMenu === 'type'"
+      (click)="toggleMenu('type', typeButton)"
+    >
+      <span class="menu-name">種目 <span aria-hidden="true">{{ openMenu === 'type' ? '▲' : '▼' }}</span></span>
+      <span class="menu-value">{{ typeLabel }}</span>
+    </button>
+    <button
+      #calendarButton
+      type="button"
+      class="menu-button"
+      [class.filtered]="selectedDates.length"
+      [disabled]="!monthRange"
+      [attr.aria-expanded]="openMenu === 'calendar'"
+      (click)="toggleMenu('calendar', calendarButton)"
+    >
+      <span class="menu-name">カレンダー <span aria-hidden="true">{{ openMenu === 'calendar' ? '▲' : '▼' }}</span></span>
+      <span class="menu-value">{{ datesLabel }}</span>
+    </button>
+  </div>
+
+  <div class="menu-panel options" *ngIf="openMenu === 'source'" role="group" aria-label="情報源">
+    <button
+      type="button"
+      class="option"
+      *ngFor="let option of sourceOptions"
+      [class.active]="option.value === source"
+      [attr.aria-pressed]="option.value === source"
+      (click)="selectSource(option.value)"
+    >{{ option.label }}</button>
+  </div>
+
+  <div class="menu-panel options" *ngIf="openMenu === 'type'" role="group" aria-label="種目">
+    <button
+      type="button"
+      class="option"
+      *ngFor="let option of typeOptions"
+      [class.active]="option.value === type"
+      [attr.aria-pressed]="option.value === type"
+      (click)="selectType(option.value)"
+    >{{ option.label }}</button>
+  </div>
+
+  <!-- 閉じても見ていた月を覚えておくため、消さずに隠す -->
+  <div class="menu-panel" *ngIf="monthRange as range" [hidden]="openMenu !== 'calendar'">
+    <app-schedule-calendar
+      [counts]="counts"
+      [firstMonth]="range.first"
+      [lastMonth]="range.last"
+      [selectedDates]="selectedDates"
+      (selectedDatesChange)="selectedDatesChange.emit($event)"
+    ></app-schedule-calendar>
+    <div class="calendar-actions">
+      <button
+        type="button"
+        class="ui-button ui-button-sm"
+        (click)="selectedDatesChange.emit([])"
+      >すべて解除</button>
+      <button type="button" class="ui-button ui-button-sm" (click)="close()">閉じる</button>
+    </div>
+  </div>
+</div>

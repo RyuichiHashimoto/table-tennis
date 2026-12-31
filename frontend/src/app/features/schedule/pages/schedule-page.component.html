@@ -2,18 +2,18 @@
   <header class="schedule-tools">
     <ui-search-filter-bar
       [(query)]="searchQuery"
-      placeholder="大会名・情報源・開催地で検索"
-      searchLabel="大会名、情報源または開催地で検索"
-      filterLabel="情報源"
-      [filterOptions]="filterOptions"
-      [activeFilter]="activeFilter"
-      (activeFilterChange)="activeFilter = $any($event)"
-      [secondFilterOptions]="typeOptions"
-      secondFilterLabel="種目"
-      [activeSecondFilter]="activeType"
-      (activeSecondFilterChange)="activeType = $any($event)"
-      [(showFilters)]="showFilters"
+      placeholder="大会名・開催地で検索"
+      searchLabel="大会名または開催地で検索"
+      [toggleable]="false"
+      [showFilters]="false"
     ></ui-search-filter-bar>
+    <app-schedule-filters
+      [(source)]="activeFilter"
+      [(type)]="activeType"
+      [(selectedDates)]="selectedDates"
+      [counts]="matchCounts"
+      [monthRange]="monthRange"
+    ></app-schedule-filters>
   </header>
 
   <p *ngIf="error" class="error" role="alert">{{ error }}</p>
@@ -152,8 +152,8 @@
 
   <ng-template #emptyState>
     <div class="empty-state" *ngIf="!loading">
-      <strong>{{ matches.length ? '該当する試合はありません' : '予定はまだありません' }}</strong>
-      <span>{{ matches.length ? '検索条件を変更してください。' : '日程が登録されると、ここに表示されます。' }}</span>
+      <strong>{{ matches.length ? (selectedDates.length ? '選んだ日に該当する試合はありません' : '該当する試合はありません') : '予定はまだありません' }}</strong>
+      <span>{{ matches.length ? (selectedDates.length ? '検索条件を変更するか、カレンダーの日付を解除してください。' : '検索条件を変更してください。') : '日程が登録されると、ここに表示されます。' }}</span>
     </div>
   </ng-template>
 </section>

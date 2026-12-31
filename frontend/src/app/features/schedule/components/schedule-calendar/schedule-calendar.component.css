@@ -1,0 +1,168 @@
+:host {
+  display: block;
+}
+
+lucide-icon {
+  display: inline-flex;
+}
+
+.calendar {
+  position: relative;
+  max-width: 960px;
+  margin: 0 auto;
+  color: var(--text-main);
+}
+
+.month-button {
+  position: absolute;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.month-button.previous {
+  left: 0;
+}
+
+.month-button.next {
+  right: 0;
+}
+
+.month-button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.month h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 36px;
+  text-align: center;
+}
+
+/* 狭い画面では1か月だけ出す */
+.month + .month {
+  display: none;
+}
+
+.days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.weekday {
+  color: var(--text-sub);
+  font-size: 11px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.day {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0;
+  background: transparent;
+  color: var(--text-main);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.weekday.red,
+.day.red .day-number {
+  color: var(--danger);
+}
+
+/* 共通の「押せないボタン」の薄さを打ち消し、日付を読める濃さにする */
+.day:disabled {
+  opacity: 1;
+}
+
+.day:not(.has-matches) .day-number {
+  opacity: 0.6;
+}
+
+.day.has-matches {
+  background: var(--bg-highlight);
+  font-weight: 700;
+}
+
+.day:not(:disabled) {
+  cursor: pointer;
+}
+
+.day:not(:disabled):hover {
+  border-color: var(--primary);
+}
+
+.day.selected {
+  border-color: var(--primary-deep);
+  box-shadow: inset 0 0 0 1px var(--primary-deep);
+}
+
+.month-button:focus-visible,
+.day:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.count {
+  font-size: 11px;
+}
+
+.next-off-mark {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--primary-deep);
+}
+
+.day .next-off-mark {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 6px 0;
+  color: var(--text-sub);
+  font-size: 12px;
+}
+
+@media (min-width: 768px) {
+  .months {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .month + .month {
+    display: block;
+  }
+
+  .day {
+    height: 44px;
+    font-size: 14px;
+  }
+}
