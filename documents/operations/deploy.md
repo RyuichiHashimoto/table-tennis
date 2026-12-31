@@ -268,6 +268,19 @@ make prod-deploy VERSION=<前の版>
    | `GOOGLE_PLACES_API_KEY` | 会場の位置を調べるのに必要（Places API (New) だけに制限したキー）。使うなら行頭の `#` を外して書く |
    | `GOOGLE_MAPS_BROWSER_KEY` | 日程の地図の表示に必要。画面に出るキーなので、Maps JavaScript API と画面の URL だけに制限する。無ければ「地図」のボタンを出さない |
 
+   **Google のキーを使い始める前に、1 日の上限を設定する。** 無料枠を超えて請求されるのを防ぐため。
+   Google Cloud の「Google Maps Platform」→「割り当て」で、次の「1 日あたり」の値を変える。
+   上限に達した API は、その日は止まる（太平洋時間の 0 時に戻る）。地図が止まっても、リスト表示は使える。
+
+   | API | 数えるもの | 1 日の上限 | 無料枠（月。2026-12 時点） |
+   |---|---|---|---|
+   | Maps JavaScript API | 地図の読み込み | 300 | 10,000 |
+   | Places API (New) | 会場名の検索（Text Search） | 100 | 5,000 |
+   | Places API (New) | 場所の詳細（Place Details） | 100 | 10,000 |
+
+   無料枠は変わることがある。上限は「無料枠 ÷ 31」以下にする（[Google の説明](https://developers.google.com/maps/billing-and-pricing/manage-costs)）。
+   予算アラートは知らせるだけで、課金は止まらない。
+
    `.env.prod` は git にもバックアップにも含まれないので、パスワード管理ソフトなどに控えておく。
 
 3. Cloudflare のダッシュボードで、Tunnel の転送先を設定する。この設定はリポジトリには無い。

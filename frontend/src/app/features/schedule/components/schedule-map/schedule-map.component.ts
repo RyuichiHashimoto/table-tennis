@@ -73,7 +73,7 @@ export class ScheduleMapComponent implements AfterViewInit, OnChanges, OnDestroy
   async start(): Promise<void> {
     this.error = '';
     try {
-      await loadGoogleMaps(() => this.zone.run(() => this.fail('Google マップを利用できません。キーの設定を確認してください。', false)));
+      await loadGoogleMaps(() => this.zone.run(() => this.fail('今は地図を表示できません。リスト表示をご利用ください。', false)));
       await Promise.all([google.maps.importLibrary('maps'), google.maps.importLibrary('marker')]);
       if (this.destroyed) return;
       // 地図の上でマウスを動かすたびに、画面全体を更新しないようにする
