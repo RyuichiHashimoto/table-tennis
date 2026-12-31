@@ -5,9 +5,12 @@ import { SOURCE_FILTER_OPTIONS, ScheduleSourceFilter } from '../../pages/schedul
 import { shortDateLabel } from '../schedule-calendar/calendar-dates';
 import { ScheduleCalendarComponent } from '../schedule-calendar/schedule-calendar.component';
 
+/** 出場形式を絞り込んでいないときに、何が含まれるか分かるように出す文字 */
+const ALL_TYPES_LABEL = '単・複・団体';
+
 type FilterMenu = 'source' | 'type' | 'calendar';
 
-/** 情報源・種目・カレンダーの絞り込み。今の設定をボタンに出し、押したものだけを下に開く。 */
+/** 主催・出場形式・カレンダーの絞り込み。今の設定をボタンに出し、押したものだけを下に開く。 */
 @Component({
   selector: 'app-schedule-filters',
   standalone: true,
@@ -38,7 +41,9 @@ export class ScheduleFiltersComponent {
 
   get sourceLabel(): string { return this.labelOf(this.sourceOptions, this.source); }
 
-  get typeLabel(): string { return this.labelOf(this.typeOptions, this.type); }
+  get typeLabel(): string {
+    return this.type === 'all' ? ALL_TYPES_LABEL : this.labelOf(this.typeOptions, this.type);
+  }
 
   get datesLabel(): string {
     if (!this.selectedDates.length) return '指定なし';

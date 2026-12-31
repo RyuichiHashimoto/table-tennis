@@ -8,7 +8,7 @@
       [attr.aria-expanded]="openMenu === 'source'"
       (click)="toggleMenu('source', sourceButton)"
     >
-      <span class="menu-name">情報源 <span aria-hidden="true">{{ openMenu === 'source' ? '▲' : '▼' }}</span></span>
+      <span class="menu-name">主催 <span aria-hidden="true">{{ openMenu === 'source' ? '▲' : '▼' }}</span></span>
       <span class="menu-value">{{ sourceLabel }}</span>
     </button>
     <button
@@ -19,7 +19,7 @@
       [attr.aria-expanded]="openMenu === 'type'"
       (click)="toggleMenu('type', typeButton)"
     >
-      <span class="menu-name">種目 <span aria-hidden="true">{{ openMenu === 'type' ? '▲' : '▼' }}</span></span>
+      <span class="menu-name">出場形式 <span aria-hidden="true">{{ openMenu === 'type' ? '▲' : '▼' }}</span></span>
       <span class="menu-value">{{ typeLabel }}</span>
     </button>
     <button
@@ -36,7 +36,7 @@
     </button>
   </div>
 
-  <div class="menu-panel options" *ngIf="openMenu === 'source'" role="group" aria-label="情報源">
+  <div class="menu-panel options" *ngIf="openMenu === 'source'" role="group" aria-label="主催">
     <button
       type="button"
       class="option"
@@ -47,7 +47,7 @@
     >{{ option.label }}</button>
   </div>
 
-  <div class="menu-panel options" *ngIf="openMenu === 'type'" role="group" aria-label="種目">
+  <div class="menu-panel options" *ngIf="openMenu === 'type'" role="group" aria-label="出場形式">
     <button
       type="button"
       class="option"

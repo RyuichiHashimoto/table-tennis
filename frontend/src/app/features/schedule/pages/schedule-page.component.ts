@@ -126,13 +126,13 @@ export class SchedulePageComponent implements OnInit {
     return { first: months[0], last: months[months.length - 1] };
   }
 
-  /** 一覧に出さなかった大会。検索・情報源・日付の条件に合うものだけを、理由ごとに分ける。 */
+  /** 一覧に出さなかった大会。検索・主催・日付の条件に合うものだけを、理由ごとに分ける。 */
   get extraSections(): ScheduleExtraSection[] {
     const searched = this.searchedMatches.filter((match) => this.matchesSelectedDate(match));
     const unknownType =
       this.activeType === 'all' ? [] : searched.filter((match) => canMenEnter(match) && !match.event_types.length);
     const sections: ScheduleExtraSection[] = [
-      { key: 'unknownType', label: '種目が不明な大会', matches: unknownType },
+      { key: 'unknownType', label: '出場形式が不明な大会', matches: unknownType },
       { key: 'excluded', label: '男性のみでは出られない大会', matches: searched.filter((match) => !canMenEnter(match)) },
       { key: 'hidden', label: '非表示にした日程', matches: this.hiddenMatches },
     ];
@@ -221,7 +221,7 @@ export class SchedulePageComponent implements OnInit {
     return this.searchedMatches.filter((match) => canMenEnter(match) && matchesType(match, this.activeType));
   }
 
-  /** 検索の文字と情報源で絞り込んだ大会。 */
+  /** 検索の文字と主催で絞り込んだ大会。 */
   private get searchedMatches(): ScheduledMatch[] {
     const query = this.normalize(this.searchQuery);
     return this.matches.filter((match) => {

@@ -33,7 +33,7 @@
               <h3>{{ match.title }}</h3>
               <p class="format">
                 <span class="type-chip" *ngFor="let type of match.event_types" [ngClass]="type">{{ typeLabel(type, match) }}</span>
-                <span class="type-chip unknown" *ngIf="!match.event_types.length">種目 要確認</span>
+                <span class="type-chip unknown" *ngIf="!match.event_types.length">出場形式 要確認</span>
                 <span class="entry-note">{{ entryNote(match) }}</span>
               </p>
               <p *ngIf="match.venue">
