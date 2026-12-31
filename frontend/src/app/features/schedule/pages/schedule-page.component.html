@@ -38,12 +38,9 @@
             [title]="match.title"
           >{{ match.title }}</a>
         </h2>
-        <p class="format">
+        <p class="format" *ngIf="match.event_types.length || match.venue">
           <span class="type-chip" *ngFor="let type of match.event_types" [ngClass]="type">{{ typeLabel(type, match) }}</span>
-          <span class="type-chip unknown" *ngIf="!match.event_types.length">出場形式 要確認</span>
-          <span class="entry-note">{{ entryNote(match) }}</span>
           <span class="venue-cell" *ngIf="match.venue">
-            <span aria-hidden="true">・</span>
             <a
               class="venue"
               [href]="mapUrl(match)"
@@ -53,7 +50,13 @@
               rel="noopener noreferrer"
               [attr.aria-label]="match.venue + ' ' + locationLabel(match) + 'をGoogleマップで見る'"
               title="Googleマップで見る"
-            >{{ match.venue }} {{ locationLabel(match) }}</a>
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"></path>
+                <circle cx="12" cy="10" r="2.5"></circle>
+              </svg>
+              <span>{{ match.venue }} {{ locationLabel(match) }}</span>
+            </a>
           </span>
         </p>
         <button

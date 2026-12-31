@@ -176,7 +176,7 @@
 
 .provider,
 .detail-link,
-.venue {
+.venue span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -214,11 +214,6 @@
   color: var(--primary-deep);
 }
 
-.type-chip.unknown,
-.entry-note {
-  color: var(--text-sub);
-}
-
 /* 押しやすいよう上下に広げる */
 .detail-link,
 .venue {
@@ -243,7 +238,20 @@
 }
 
 .venue {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   color: inherit;
+}
+
+.venue svg {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
 }
 
 .detail-link:hover,
@@ -340,5 +348,10 @@
 
   .date-chip {
     font-size: 16px;
+  }
+
+  .venue svg {
+    width: 16px;
+    height: 16px;
   }
 }
