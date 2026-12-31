@@ -3,7 +3,7 @@ import math
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Integer, Text, UniqueConstraint, and_, delete, or_, select, update
+from sqlalchemy import JSON, Boolean, Date, DateTime, Double, Integer, Text, UniqueConstraint, and_, delete, or_, select, update
 from sqlalchemy.dialects.postgresql import JSONB, insert
 from sqlalchemy.orm import Mapped, Session, mapped_column
 from sqlalchemy.sql import func
@@ -11,6 +11,8 @@ from sqlalchemy.sql import func
 from table_tennis_backend.common.postgresqldb import Base, get_engine
 
 JST = ZoneInfo("Asia/Tokyo")
+# Google の規約で、緯度経度を保存してよい期間
+POSITION_MAX_AGE = timedelta(days=30)
 
 
 class ScheduledMatch(Base):
@@ -58,6 +60,26 @@ class ScheduleVenue(Base):
     looked_up_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class VenuePlace(Base):
+    """会場の Google の場所の番号と緯度経度。place_id が間違っていれば、この行を直接直す。
+
+    検索しても決められなかった会場も、検索し直さないよう place_id を空文字にして残す。
+    """
+
+    __tablename__ = "venue_places"
+    prefecture: Mapped[str] = mapped_column(Text, primary_key=True)
+    city: Mapped[str] = mapped_column(Text, primary_key=True)
+    venue: Mapped[str] = mapped_column(Text, primary_key=True)
+    place_id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    searched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    # 緯度経度は POSITION_MAX_AGE を過ぎたら消す
+    latitude: Mapped[float | None] = mapped_column(Double, nullable=True)
+    longitude: Mapped[float | None] = mapped_column(Double, nullable=True)
+    # 緯度経度を取ったときの place_id。今の place_id と違えば、直されたとみなして取り直す
+    located_place_id: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    located_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 # 大会の種目と参加の条件を表すカラム
 _FORMAT_FIELDS = ("event_types", "team_format", "team_size", "gender_rule")
 
@@ -66,6 +88,16 @@ _VENUE_JOIN = and_(
     ScheduleVenue.provider_url == ScheduledMatch.provider_url,
     ScheduleVenue.venue == ScheduledMatch.venue,
     ScheduleVenue.known_prefecture == ScheduledMatch.prefecture,
+)
+
+# 収集元の記載を優先し、無ければ調べた都道府県を使う（_serialize と同じ）
+_VENUE_PREFECTURE = func.coalesce(func.nullif(ScheduledMatch.prefecture, ""), ScheduleVenue.prefecture)
+
+# 大会と、その会場の緯度経度を結び付ける条件
+_PLACE_JOIN = and_(
+    VenuePlace.prefecture == _VENUE_PREFECTURE,
+    VenuePlace.city == ScheduleVenue.city,
+    VenuePlace.venue == ScheduledMatch.venue,
 )
 
 
@@ -327,16 +359,17 @@ def fetch_scheduled_matches(today: date | None = None, *, hidden: bool = False) 
     with Session(get_engine()) as session:
         is_hidden = ScheduledMatch.hidden.is_(True)
         statement = (
-            select(ScheduledMatch, ScheduleVenue, ScheduleSource.name)
+            select(ScheduledMatch, ScheduleVenue, ScheduleSource.name, VenuePlace)
             .join(ScheduleSource, ScheduleSource.url == ScheduledMatch.provider_url)
             .outerjoin(ScheduleVenue, _VENUE_JOIN)
+            .outerjoin(VenuePlace, _PLACE_JOIN)
             .where(ScheduleSource.enabled.is_(True), is_hidden if hidden else ~is_hidden)
             .order_by(ScheduledMatch.starts_at.asc())
         )
         rows = session.execute(statement).all()
         return [
-            _serialize(row, venue, provider_name)
-            for row, venue, provider_name in rows
+            _serialize(row, venue, provider_name, place)
+            for row, venue, provider_name, place in rows
             if is_schedule_visible(row.starts_at, row.entry_deadline, current)
         ]
 
@@ -352,7 +385,8 @@ def set_schedule_hidden(schedule_id: int, hidden: bool) -> dict[str, Any] | None
         session.refresh(row)
         venue = session.get(ScheduleVenue, (row.provider_url, row.venue, row.prefecture))
         provider_name = session.scalar(select(ScheduleSource.name).where(ScheduleSource.url == row.provider_url))
-        return _serialize(row, venue, provider_name or "")
+        place = venue and session.get(VenuePlace, (row.prefecture or venue.prefecture, venue.city, row.venue))
+        return _serialize(row, venue, provider_name or "", place)
 
 
 def hide_scheduled_matches(provider_url: str, external_ids: list[str]) -> int:
@@ -464,6 +498,105 @@ def save_venue_location(
         session.commit()
 
 
+def fetch_unregistered_venues(limit: int) -> list[dict[str, str]]:
+    """画面に出る今後の大会の会場のうち、venue_places に無いものを返す。市区町村が不明な会場は除く。"""
+    statement = (
+        _upcoming_venues(_VENUE_PREFECTURE.label("prefecture"), ScheduleVenue.city, ScheduledMatch.venue)
+        .outerjoin(VenuePlace, _PLACE_JOIN)
+        .where(VenuePlace.venue.is_(None), _VENUE_PREFECTURE != "", ScheduleVenue.city != "")
+        .limit(limit)
+    )
+    with Session(get_engine()) as session:
+        return [dict(row) for row in session.execute(statement).mappings()]
+
+
+def fetch_places_to_locate(located_before: datetime) -> list[dict[str, str]]:
+    """今後の大会の会場のうち、緯度経度を取り直すものを返す。
+
+    緯度経度が無い・located_before より古い・place_id が直された会場が対象。
+    """
+    statement = (
+        _upcoming_venues(VenuePlace.prefecture, VenuePlace.city, VenuePlace.venue, VenuePlace.place_id)
+        .join(VenuePlace, _PLACE_JOIN)
+        .where(
+            VenuePlace.place_id != "",
+            or_(
+                VenuePlace.located_at.is_(None),
+                VenuePlace.located_at < located_before,
+                VenuePlace.located_place_id != VenuePlace.place_id,
+            ),
+        )
+    )
+    with Session(get_engine()) as session:
+        return [dict(row) for row in session.execute(statement).mappings()]
+
+
+def _upcoming_venues(*columns: Any) -> Any:
+    """画面に出る今後の大会の会場を、重複なく選ぶ文を作る。"""
+    today = datetime.now(JST).replace(hour=0, minute=0, second=0, microsecond=0)
+    return (
+        select(*columns)
+        .distinct()
+        .select_from(ScheduledMatch)
+        .join(ScheduleSource, ScheduleSource.url == ScheduledMatch.provider_url)
+        .join(ScheduleVenue, _VENUE_JOIN)
+        .where(
+            ScheduleSource.enabled.is_(True),
+            ~ScheduledMatch.hidden.is_(True),
+            ScheduledMatch.venue != "",
+            or_(
+                ScheduledMatch.entry_deadline >= today.date(),
+                and_(ScheduledMatch.entry_deadline.is_(None), ScheduledMatch.starts_at >= today),
+            ),
+        )
+    )
+
+
+def register_venue_place(
+    prefecture: str,
+    city: str,
+    venue: str,
+    *,
+    place_id: str,
+    latitude: float | None,
+    longitude: float | None,
+    searched_at: datetime,
+) -> None:
+    """検索した会場を登録する。人が直した内容を守るため、登録済みなら何もしない。"""
+    with Session(get_engine()) as session:
+        if session.get(VenuePlace, (prefecture, city, venue)) is not None:
+            return
+        session.add(VenuePlace(
+            prefecture=prefecture, city=city, venue=venue, place_id=place_id, searched_at=searched_at,
+            latitude=latitude, longitude=longitude,
+            located_place_id=place_id, located_at=searched_at if place_id else None,
+        ))
+        session.commit()
+
+
+def save_place_position(place_id: str, *, latitude: float, longitude: float, located_at: datetime) -> None:
+    """取り直した緯度経度を、その place_id を持つすべての会場に記録する。"""
+    with Session(get_engine()) as session:
+        session.execute(
+            update(VenuePlace)
+            .where(VenuePlace.place_id == place_id)
+            .values(latitude=latitude, longitude=longitude, located_place_id=place_id, located_at=located_at)
+        )
+        session.commit()
+
+
+def clear_old_positions(located_before: datetime) -> int:
+    """located_before より前に取った緯度経度を消す。place_id は残す。"""
+    with Session(get_engine()) as session:
+        result = session.execute(
+            update(VenuePlace)
+            .where(VenuePlace.located_at < located_before)
+            .values(latitude=None, longitude=None, located_place_id="", located_at=None)
+        )
+        session.commit()
+        return int(result.rowcount)
+
+
 def fetch_source_page(url: str) -> dict[str, Any] | None:
     """収集元ページの前回の記録を返す。無ければ None。"""
     with Session(get_engine()) as session:
@@ -507,7 +640,14 @@ def save_source_page(
         session.commit()
 
 
-def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None, provider_name: str = "") -> dict[str, Any]:
+def _serialize(
+    row: ScheduledMatch,
+    venue: ScheduleVenue | None = None,
+    provider_name: str = "",
+    place: VenuePlace | None = None,
+) -> dict[str, Any]:
+    # place_id が直されたあと、取り直すまでは古い位置を出さない
+    located = place is not None and place.place_id != "" and place.located_place_id == place.place_id
     return {"id": row.id, "external_id": row.external_id, "title": row.title,
             "starts_at": row.starts_at.isoformat(),
             "entry_deadline": row.entry_deadline.isoformat() if row.entry_deadline else None,
@@ -515,6 +655,9 @@ def _serialize(row: ScheduledMatch, venue: ScheduleVenue | None = None, provider
             # 収集元の記載を優先し、無ければ調べた結果を使う。不明なら空文字
             "prefecture": row.prefecture or (venue.prefecture if venue else ""),
             "city": venue.city if venue else "",
+            # 会場の位置。分からなければ None
+            "latitude": place.latitude if located else None,
+            "longitude": place.longitude if located else None,
             "competition": row.competition, "source_url": row.source_url,
             "provider_url": row.provider_url,
             "provider_name": provider_name,

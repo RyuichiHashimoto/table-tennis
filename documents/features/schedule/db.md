@@ -103,6 +103,22 @@ Web 検索で調べた会場の所在地（[調べ方](../../../jobs/schedule/RE
 
 - 版 0008 で作った。「市民体育館」のような同じ名前の別会場を取り違えないよう、収集元ごとに持つ。
 
+## テーブル: `venue_places`
+
+会場の Google の場所の番号（`place_id`）と緯度経度（[調べ方](../../../jobs/schedule/README.md#会場の位置google-の-places-api)）。
+`GET /schedule` は `latitude`・`longitude` として返す（不明なら null）。
+
+| カラム | 意味 |
+|---|---|
+| `prefecture` / `city` / `venue` | 主キー。`GET /schedule` が返す都道府県・市区町村・会場名と同じ値 |
+| `place_id` | Google の場所の番号。無期限に保存してよい。検索で決められなかった会場は空文字 |
+| `searched_at` | 会場名で検索した日時 |
+| `latitude` / `longitude` | 緯度経度。Google の規約で 30 日までしか保存できないので、期限の前に取り直すか消す |
+| `located_place_id` | 緯度経度を取ったときの `place_id`。今の `place_id` と違えば、画面に出さずに取り直す |
+| `located_at` | 緯度経度を取った日時 |
+
+- 版 0012 で作った。**登録済みの会場は検索し直さず、`place_id` を上書きしない。** 間違いは `place_id` を直接直す。
+
 ## 未解決・検討中
 
 次の点は [collection-policy.md](collection-policy.md) で方針を決定済み（未実装）。

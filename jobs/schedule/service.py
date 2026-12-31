@@ -31,6 +31,7 @@ from jobs.schedule.ikeda import IKEDA_CITY, IKEDA_HOSTS, IKEDA_PREFECTURE, colle
 from jobs.schedule.matching import find_stored_non_tournaments, reuse_stored_ids
 from jobs.schedule.njsf import collect_njsf_events
 from jobs.schedule.p4match import fill_p4match_formats, parse_p4match_list
+from jobs.schedule.places import update_venue_places
 from jobs.schedule.prefectures import prefecture_in
 from jobs.schedule.robots import RobotsChecker
 from jobs.schedule.schemas import (
@@ -39,6 +40,7 @@ from jobs.schedule.schemas import (
     JobSummary,
     ListedEvent,
     PendingVenue,
+    PlaceLookupSummary,
     ScheduleRecord,
     SourceDocument,
     SourceImportResult,
@@ -138,8 +140,12 @@ def run_schedule_import(
             _record_result(result)
             results.append(result)
         venues = _lookup_venues(urls)
+        # 市区町村を使って検索するので、所在地を調べたあとに行う
+        places = _update_places()
 
-    return JobSummary(started_at=started_at, finished_at=datetime.now(timezone.utc), results=results, venues=venues)
+    return JobSummary(
+        started_at=started_at, finished_at=datetime.now(timezone.utc), results=results, venues=venues, places=places
+    )
 
 
 def _import_source(
@@ -253,6 +259,17 @@ def _lookup_venues(source_urls: list[str]) -> VenueLookupSummary:
         summary = VenueLookupSummary(errors=[str(exc)])
     for error in summary.errors:
         print(f"failed to look up venue location: {error}", file=sys.stderr)
+    return summary
+
+
+def _update_places() -> PlaceLookupSummary:
+    """会場の緯度経度を調べる。失敗しても、保存済みの日程はそのまま使う。"""
+    try:
+        summary = update_venue_places()
+    except Exception as exc:  # noqa: BLE001 - 位置が分からなくても日程は表示できる
+        summary = PlaceLookupSummary(errors=[str(exc)])
+    for error in summary.errors:
+        print(f"failed to update venue place: {error}", file=sys.stderr)
     return summary
 
 

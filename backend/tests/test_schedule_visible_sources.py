@@ -9,6 +9,7 @@ from table_tennis_backend.schedule.store import (
     ScheduledMatch,
     ScheduleSource,
     ScheduleVenue,
+    VenuePlace,
     create_schedule_source,
     fetch_scheduled_matches,
     sync_schedule_sources,
@@ -25,7 +26,7 @@ class VisibleSourcesTest(unittest.TestCase):
 
     def setUp(self) -> None:
         self.engine = create_engine("sqlite://")
-        for model in (ScheduleSource, ScheduleVenue, ScheduledMatch):
+        for model in (ScheduleSource, ScheduleVenue, ScheduledMatch, VenuePlace):
             model.__table__.create(self.engine)
         patcher = patch("table_tennis_backend.schedule.store.get_engine", return_value=self.engine)
         patcher.start()

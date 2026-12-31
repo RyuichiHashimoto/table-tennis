@@ -22,6 +22,50 @@
   border-bottom: 1px solid var(--line);
 }
 
+.view-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  padding: 3px;
+  background: var(--bg-card-soft);
+}
+
+.view-switch button {
+  min-height: 38px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-sub);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.view-switch button.active {
+  background: var(--bg-highlight);
+  color: var(--text-strong);
+  box-shadow: inset 0 0 0 1px var(--primary-deep);
+}
+
+.view-switch button:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+.map-guide {
+  margin: 12px 0 0;
+  color: var(--text-sub);
+  font-size: 13px;
+}
+
+.map-guide strong {
+  color: var(--text-strong);
+}
+
 .match-list {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

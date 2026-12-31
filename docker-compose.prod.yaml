@@ -34,6 +34,7 @@ services:
       target: prod
     environment:
       FRONTEND_API_BASE: ${FRONTEND_API_BASE:?}
+      GOOGLE_MAPS_BROWSER_KEY: ${GOOGLE_MAPS_BROWSER_KEY:-}
     restart: unless-stopped
 
   table-tennis-db:

@@ -22,7 +22,7 @@ from jobs.schedule.approved_sources import (
     load_approved_sources,
     sources_locked,
 )
-from jobs.schedule.schemas import SourceImportResult, VenueLookupSummary
+from jobs.schedule.schemas import SourceImportResult, PlaceLookupSummary, VenueLookupSummary
 from jobs.schedule.service import run_schedule_import
 from jobs.schedule.sources import SourceFetchError, _SafeRedirectHandler
 from table_tennis_backend.schedule.router import ensure_sources_editable, router
@@ -81,6 +81,7 @@ class LockedImportTest(unittest.TestCase):
         self.replace("schedule_job_lock", side_effect=lambda: nullcontext(True))
         self.replace("_record_result")
         self.replace("_lookup_venues", return_value=VenueLookupSummary())
+        self.replace("_update_places", return_value=PlaceLookupSummary())
         self.import_source = self.replace(
             "_import_source", side_effect=lambda url, **_: SourceImportResult(source_url=url)
         )
