@@ -266,6 +266,7 @@ make prod-deploy VERSION=<前の版>
    | `FRONTEND_API_BASE`・`CORS_ALLOW_ORIGINS` | API の URL と画面の URL。見本と違うドメインを使うときだけ変える |
    | `OPENAI_API_KEY` | LLM を使う日程の収集と動画分析に必要。使うなら行頭の `#` を外して書く |
    | `GOOGLE_PLACES_API_KEY` | 会場の位置を調べるのに必要（Places API (New) だけに制限したキー）。使うなら行頭の `#` を外して書く |
+   | `GOOGLE_MAPS_BROWSER_KEY` | 日程の地図の表示に必要。画面に出るキーなので、Maps JavaScript API と画面の URL だけに制限する。無ければ「地図」のボタンを出さない |
 
    `.env.prod` は git にもバックアップにも含まれないので、パスワード管理ソフトなどに控えておく。
 

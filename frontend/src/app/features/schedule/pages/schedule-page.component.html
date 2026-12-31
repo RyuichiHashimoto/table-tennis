@@ -14,13 +14,37 @@
       [counts]="matchCounts"
       [monthRange]="monthRange"
     ></app-schedule-filters>
+    <div *ngIf="mapAvailable" class="view-switch" role="group" aria-label="表示方法">
+      <button
+        type="button"
+        *ngFor="let option of viewModeOptions"
+        [class.active]="option.value === viewMode"
+        [attr.aria-pressed]="option.value === viewMode"
+        (click)="setViewMode(option.value)"
+      >{{ option.label }}</button>
+    </div>
   </header>
 
   <p *ngIf="error" class="error" role="alert">{{ error }}</p>
   <p *ngIf="loading" class="loading-state">日程を読み込んでいます…</p>
 
+  <!-- 地図の表示回数は Google の料金に数えられるので、一度開いたら消さずに隠す -->
+  <app-schedule-map
+    *ngIf="mapOpened && !loading"
+    [hidden]="viewMode !== 'map'"
+    [active]="viewMode === 'map'"
+    [pins]="pins"
+    [(selectedKey)]="selectedPinKey"
+  ></app-schedule-map>
+  <p class="map-guide" *ngIf="viewMode === 'map' && !loading && pins.length" aria-live="polite">
+    <ng-container *ngIf="selectedPin as pin; else pinGuide">
+      <strong>{{ pin.label }}</strong>（{{ pin.matches.length }}件）
+    </ng-container>
+    <ng-template #pinGuide>ピンを押すと、その会場の大会が表示されます。数字は大会の件数です。</ng-template>
+  </p>
+
   <div class="match-list" *ngIf="!loading && cards.length; else emptyState">
-    <ng-container *ngFor="let card of cards; trackBy: trackByCard">
+    <ng-container *ngFor="let card of shownCards; trackBy: trackByCard">
       <article class="schedule-card" *ngIf="card.match as match">
         <p class="card-head">
           <span class="date-chip" [ngClass]="card.dayTone">{{ card.dateLabel }}</span>

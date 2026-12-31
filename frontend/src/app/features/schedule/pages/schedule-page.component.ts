@@ -6,11 +6,14 @@ import { FormsModule } from '@angular/forms';
 import { Link, LucideAngularModule } from 'lucide-angular';
 import { runtimeConfig } from '../../../core/config/runtime-config';
 import { ExternalLinkPrompt, ExternalLinkService } from '../../../core/services/external-link.service';
+import { canUseGoogleMaps } from '../../../core/services/google-maps-loader';
 import { ToastService } from '../../../core/services/toast.service';
 import { EyeOffIconComponent } from '../../../shared/ui/icon-button/eye-off-icon/eye-off-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/modal/confirm-modal/confirm-modal.component';
 import { SearchFilterBarComponent } from '../../../shared/ui/search-filter-bar/search-filter-bar.component';
 import { DayTone, dateLabel, dayTone, monthOf, shortDateLabel } from '../components/schedule-calendar/calendar-dates';
+import { ScheduleMapComponent } from '../components/schedule-map/schedule-map.component';
+import { VenuePin, groupByVenue, hasPosition } from '../components/schedule-map/venue-pins';
 import { ScheduleFiltersComponent } from '../components/schedule-filters/schedule-filters.component';
 import {
   ScheduleFormat,
@@ -21,6 +24,7 @@ import {
   typeLabel,
 } from './schedule-format';
 import { ScheduleSourceFilter, scheduleSourceCategory } from './schedule-source';
+import { VIEW_MODE_OPTIONS, ScheduleViewMode, loadViewMode, saveViewMode } from './schedule-view-mode';
 import { venueMapUrl } from './venue-map-url';
 
 interface ScheduledMatch extends ScheduleFormat {
@@ -30,6 +34,9 @@ interface ScheduledMatch extends ScheduleFormat {
   venue: string;
   prefecture: string;
   city: string;
+  /** 会場の位置。分からなければ null */
+  latitude: number | null;
+  longitude: number | null;
   competition: string;
   source_url: string;
   /** 収集元のページ */
@@ -47,7 +54,7 @@ interface ScheduleCard {
 
 /** 一覧の下に、閉じた状態で置く大会のまとまり */
 interface ScheduleExtraSection {
-  key: 'unknownType' | 'excluded' | 'hidden';
+  key: 'unlocated' | 'unknownType' | 'excluded' | 'hidden';
   label: string;
   matches: ScheduledMatch[];
 }
@@ -63,6 +70,7 @@ interface ScheduleExtraSection {
     ConfirmModalComponent,
     EyeOffIconComponent,
     ScheduleFiltersComponent,
+    ScheduleMapComponent,
     SearchFilterBarComponent,
   ],
   templateUrl: './schedule-page.component.html',
@@ -80,11 +88,17 @@ export class SchedulePageComponent implements OnInit {
   activeType: ScheduleTypeFilter = 'all';
   /** カレンダーで選んだ日（YYYY-MM-DD）。空なら日付では絞り込まない */
   selectedDates: readonly string[] = [];
+  readonly mapAvailable = canUseGoogleMaps();
+  viewMode: ScheduleViewMode = this.mapAvailable ? loadViewMode() : 'list';
+  /** 地図を一度でも開いていれば true */
+  mapOpened = this.viewMode === 'map';
+  selectedPinKey: string | null = null;
   readonly openSections = new Set<ScheduleExtraSection['key']>();
 
   readonly typeLabel = typeLabel;
   readonly entryNote = entryNote;
   readonly LinkIcon = Link;
+  readonly viewModeOptions = VIEW_MODE_OPTIONS;
 
   constructor(
     readonly externalLink: ExternalLinkService,
@@ -93,12 +107,26 @@ export class SchedulePageComponent implements OnInit {
   ) {}
 
   get cards(): ScheduleCard[] {
-    return this.listedMatches
-      .filter((match) => this.matchesSelectedDate(match))
-      .map((match) => {
-        const key = this.formatDateKey(match.starts_at);
-        return { match, dateLabel: shortDateLabel(key), dayTone: dayTone(key) };
-      });
+    return this.filteredMatches.map((match) => this.toCard(match));
+  }
+
+  /** 今の表示方法で出すカード。地図では、選んだピンの大会だけにする。 */
+  get shownCards(): ScheduleCard[] {
+    if (this.viewMode === 'list') return this.cards;
+    return (this.selectedPin?.matches ?? []).map((match) => this.toCard(match));
+  }
+
+  get pins(): VenuePin<ScheduledMatch>[] { return groupByVenue(this.filteredMatches); }
+
+  /** 選んだピン。絞り込みで地図から消えたら、選んでいないものとして扱う。 */
+  get selectedPin(): VenuePin<ScheduledMatch> | undefined {
+    return this.pins.find((pin) => pin.key === this.selectedPinKey);
+  }
+
+  setViewMode(mode: ScheduleViewMode): void {
+    this.viewMode = mode;
+    if (mode === 'map') this.mapOpened = true;
+    saveViewMode(mode);
   }
 
   /** カレンダーに出す件数。日付以外の条件を一覧とそろえる。 */
@@ -123,7 +151,9 @@ export class SchedulePageComponent implements OnInit {
     const searched = this.searchedMatches.filter((match) => this.matchesSelectedDate(match));
     const unknownType =
       this.activeType === 'all' ? [] : searched.filter((match) => canMenEnter(match) && !match.event_types.length);
+    const unlocated = this.viewMode === 'map' ? this.filteredMatches.filter((match) => !hasPosition(match)) : [];
     const sections: ScheduleExtraSection[] = [
+      { key: 'unlocated', label: '地図に出せない大会', matches: unlocated },
       { key: 'unknownType', label: '出場形式が不明な大会', matches: unknownType },
       { key: 'excluded', label: '男性のみでは出られない大会', matches: searched.filter((match) => !canMenEnter(match)) },
       { key: 'hidden', label: '非表示にした日程', matches: this.hiddenMatches },
@@ -201,6 +231,16 @@ export class SchedulePageComponent implements OnInit {
     }).formatToParts(new Date(value));
     const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? '';
     return `${part('year')}-${part('month')}-${part('day')}`;
+  }
+
+  private toCard(match: ScheduledMatch): ScheduleCard {
+    const key = this.formatDateKey(match.starts_at);
+    return { match, dateLabel: shortDateLabel(key), dayTone: dayTone(key) };
+  }
+
+  /** すべての条件で絞り込んだ、一覧と地図に出す大会。 */
+  private get filteredMatches(): ScheduledMatch[] {
+    return this.listedMatches.filter((match) => this.matchesSelectedDate(match));
   }
 
   /** 選んだ日のどれかに当たれば true。 */

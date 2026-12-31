@@ -1,0 +1,6 @@
+<p *ngIf="error" class="map-message error" role="alert">
+  {{ error }}
+  <button *ngIf="canRetry" type="button" class="ui-button ui-button-sm" (click)="start()">もう一度読み込む</button>
+</p>
+<p *ngIf="!error && !ready" class="map-message">地図を読み込んでいます…</p>
+<div #canvas class="map-canvas" [hidden]="error" role="region" aria-label="大会の会場の地図"></div>

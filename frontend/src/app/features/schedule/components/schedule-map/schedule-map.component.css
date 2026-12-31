@@ -1,0 +1,34 @@
+:host {
+  display: block;
+  margin-top: 14px;
+}
+
+:host([hidden]) {
+  display: none;
+}
+
+/* 下に続く大会のカードが見えるよう、画面の高さの半分ほどにする */
+.map-canvas {
+  height: clamp(280px, 52vh, 560px);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-card-soft);
+}
+
+.map-canvas[hidden] {
+  display: none;
+}
+
+.map-message {
+  margin: 0 0 8px;
+  color: var(--text-sub);
+  text-align: center;
+}
+
+.map-message.error {
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
