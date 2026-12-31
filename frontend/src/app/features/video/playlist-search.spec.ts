@@ -1,5 +1,5 @@
 import { VideoPlaylist } from '../table-tennis/models/models';
-import { hasVersus, searchPlaylists } from './playlist-search';
+import { hasVersus, memberNames, searchPlaylists } from './playlist-search';
 
 describe('hasVersus', () => {
   [
@@ -13,6 +13,31 @@ describe('hasVersus', () => {
   ['表彰式', '由谷 田中', 'VS 田中', '由谷 VS', 'canvas 練習', ''].forEach((title) =>
     it(`区切られていない: ${title}`, () => expect(hasVersus(title)).toBeFalse()),
   );
+});
+
+describe('memberNames', () => {
+  const names = (...titles: string[]) => memberNames(titles.map((title, index) => ({ videoId: `${index}`, title })));
+
+  it('VSの左側の名前を、重複なしで動画の多い順に返す', () => {
+    expect(names('由谷 VS 田中 雅起 (個人)', '橋本 VS 亀谷 尚宏', '橋本 vs 由谷')).toEqual(['橋本', '由谷']);
+  });
+
+  it('ダブルスは1人ずつに分ける', () => {
+    expect(names('由谷・川本 VS 澤田・木村（カイザースTTC）')).toEqual(['由谷', '川本']);
+  });
+
+  it('2台同時の動画は、両方の試合から取り出す', () => {
+    expect(names('【川本・長田】川本 VS 入山耕己（ポイント：1804）& 長田 VS 下尾剛史')).toEqual(['川本', '長田']);
+    expect(names('[由谷、川本2台同時] 由谷 VS 藤本竜一(個人)、 川本 VS 松永 侑樹(酒クズ)')).toEqual(['由谷', '川本']);
+  });
+
+  it('補足の表記は名前に含めない', () => {
+    expect(names('【スロー再生】川本 VS 澤田征治', '[最終セットのみ]長田 VS 森 大知')).toEqual(['川本', '長田']);
+  });
+
+  it('VSで区切られていない動画は無視する', () => {
+    expect(names('表彰式', 'VS 田中', '由谷 VS')).toEqual([]);
+  });
 });
 
 describe('searchPlaylists', () => {

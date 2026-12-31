@@ -3,7 +3,7 @@ import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Ou
 import { ArrowUpRight, ChevronDown, CirclePlay, Ellipsis, LucideAngularModule } from 'lucide-angular';
 import { ExternalLinkService } from '../../../../core/services/external-link.service';
 import { PlaylistVideo, VideoPlaylist } from '../../../table-tennis/models/models';
-import { hasVersus } from '../../playlist-search';
+import { hasVersus, memberNames } from '../../playlist-search';
 
 const SECONDS_PER_MINUTE = 60;
 const LINK_TITLE = 'YouTubeを開く？';
@@ -37,12 +37,16 @@ export class PlaylistCardComponent implements OnChanges {
   expanded = false;
   menuOpen = false;
   hasUnseparated = false;
+  /** 参加したメンバーの名前。検索中も全員を出す */
+  members = '';
 
   constructor(readonly externalLink: ExternalLinkService, private readonly element: ElementRef<HTMLElement>) {}
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['playlist']) {
-      this.hasUnseparated = (this.playlist.videos ?? []).some((video) => !hasVersus(video.title));
+      const allVideos = this.playlist.videos ?? [];
+      this.hasUnseparated = allVideos.some((video) => !hasVersus(video.title));
+      this.members = memberNames(allVideos).join('・');
     }
     // 動画が絞り込まれたら結果を見せ、検索をやめたら閉じる
     if (changes['filtered']) this.expanded = this.filtered;
@@ -67,12 +71,6 @@ export class PlaylistCardComponent implements OnChanges {
   choose(action: EventEmitter<void>): void {
     this.menuOpen = false;
     action.emit();
-  }
-
-  get countLabel(): string {
-    const total = this.playlist.videos?.length;
-    if (total === undefined) return '動画は未取得';
-    return this.filtered ? `${total}本中${this.videos.length}本` : `${total}本`;
   }
 
   videoUrl(video: PlaylistVideo): string {
