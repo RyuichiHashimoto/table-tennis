@@ -16,11 +16,18 @@ from stroke_analysis.common.config import MIN_KEYPOINT_CONFIDENCE, SwingParams
 from stroke_analysis.common.drawing import CENTER_COLOR, HIGHLIGHT_COLOR, draw_skeleton, draw_text
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.ranges import format_time
-from stroke_analysis.common.schemas import PoseSequence, ProgressCallback, SwingCandidate
+from stroke_analysis.common.schemas import (
+    HIT_BY_SOUND,
+    HIT_BY_SPEED,
+    HIT_BY_USER,
+    PoseSequence,
+    ProgressCallback,
+    SwingCandidate,
+)
 from stroke_analysis.common.video import FrameReader
 from stroke_analysis.common.workdir import WorkDir, replace_when_done
 
-COLUMNS = ["id", "start_sec", "peak_sec", "end_sec", "label"]
+COLUMNS = ["id", "start_sec", "peak_sec", "end_sec", "label", "hit_by"]
 CSV_ENCODING = "utf-8-sig"  # Excel で開いても文字化けしない
 
 SAME_SCENE_SEC = 0.15  # 候補を探し直したとき、同じ場面とみなすピークのずれ
@@ -41,7 +48,7 @@ def write_candidates(path: Path, candidates: list[SwingCandidate]) -> None:
         writer = csv.writer(file)
         writer.writerow(COLUMNS)
         for c in candidates:
-            writer.writerow([c.id, f"{c.start_sec:.3f}", f"{c.peak_sec:.3f}", f"{c.end_sec:.3f}", c.label])
+            writer.writerow([c.id, f"{c.start_sec:.3f}", f"{c.peak_sec:.3f}", f"{c.end_sec:.3f}", c.label, c.hit_by])
 
 
 def read_candidates(path: Path, params: SwingParams, duration_sec: float) -> list[SwingCandidate]:
@@ -97,7 +104,12 @@ def read_candidates(path: Path, params: SwingParams, duration_sec: float) -> lis
             raise StrokeAnalysisError(
                 f"{path} の {line} 行目: 開始 ≦ ピーク ≦ 終了、かつ動画の長さ（{duration_sec:.2f} 秒）以内にしてください"
             )
-        candidates.append(SwingCandidate(row_id, start, peak, min(end, duration_sec), cells["label"].lower()))
+        hit_by = cells.get("hit_by", "")
+        if hit_by not in (HIT_BY_SPEED, HIT_BY_SOUND):
+            hit_by = HIT_BY_USER
+        candidates.append(
+            SwingCandidate(row_id, start, peak, min(end, duration_sec), cells["label"].lower(), hit_by)
+        )
     return sorted(candidates, key=lambda c: c.peak_sec)
 
 
@@ -161,11 +173,12 @@ def write_contact_sheets(
                 if index in wanted:
                     draw_skeleton(frame, points[index])
                     cells[index] = _crop(frame, boxes)
+            hit_text = "HIT?" if candidate.hit_by == HIT_BY_SPEED else "HIT"  # ? は音で確かめられなかった印
             images = []
             for position, index in enumerate(wanted):
                 cell = cells[index].copy()
                 is_peak = position == PEAK_CELL
-                text = f"{index / pose.fps:.2f}s" + (" PEAK" if is_peak else "")
+                text = f"{index / pose.fps:.2f}s" + (f" {hit_text}" if is_peak else "")
                 draw_text(cell, text, (0, 0), 14, HIGHLIGHT_COLOR if is_peak else CENTER_COLOR)
                 if is_peak:
                     cv2.rectangle(cell, (0, 0), (CELL_WIDTH - 1, CELL_HEIGHT - 1), HIGHLIGHT_COLOR, 3)
@@ -185,7 +198,7 @@ def write_contact_sheets(
 def _page_strip(candidate: SwingCandidate, images: list[np.ndarray]) -> np.ndarray:
     size = (PAGE_CELL_SIZE, PAGE_CELL_SIZE)
     strip = np.hstack([cv2.resize(images[i], size, interpolation=cv2.INTER_AREA) for i in PAGE_CELLS])
-    title = f"#{candidate.id}  {format_time(candidate.peak_sec)}"
+    title = f"#{candidate.id}  {format_time(candidate.peak_sec)}" + ("  ?" if candidate.hit_by == HIT_BY_SPEED else "")
     draw_text(strip, title, (0, PAGE_CELL_SIZE), 20, HIGHLIGHT_COLOR)
     return strip
 

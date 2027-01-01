@@ -19,7 +19,7 @@ from stroke_analysis.common.config import (
 )
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.ranges import SIDES, GameRange, format_time, parse_time
-from stroke_analysis.common.schemas import HANDS, PlayerPick, Summary
+from stroke_analysis.common.schemas import HANDS, HIT_BY_SPEED, PlayerPick, Summary
 from stroke_analysis.strokes import DEFAULT_STROKE, STROKES, get_stroke
 
 SHORT_GAP_SEC = 1.0  # これより短い欠損は、件数だけを表示する
@@ -111,6 +111,11 @@ def _build_parser() -> argparse.ArgumentParser:
             "--min-confidence", type=float, default=default, help=f"使う関節の信頼度の下限（既定: {default}）"
         )
 
+    def add_sound(command: argparse.ArgumentParser) -> None:
+        command.add_argument(
+            "--no-sound", action="store_true", help="打った瞬間を打球音で決めず、手首が最も速い時刻にする"
+        )
+
     def add_video_options(command: argparse.ArgumentParser) -> None:
         command.add_argument("--speed", type=float, default=0.25, help="スロー動画の再生の速さ（既定: 0.25倍）")
         for name, default, word in (("before", OVERLAY_BEFORE_SEC, "前"), ("after", OVERLAY_AFTER_SEC, "後")):
@@ -147,6 +152,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="選手の指定。前回までの指定に追加される。番号 0 は「写っていない」",
     )
     add_stroke(track)
+    add_sound(track)
 
     finish = add("finish", "試合 3/3: 番号でラベルを付け、集計とスロー動画を作る")
     finish.add_argument("work_dir")
@@ -179,6 +185,7 @@ def _build_parser() -> argparse.ArgumentParser:
     detect.add_argument("work_dir")
     detect.add_argument("--hand", choices=HANDS, required=True, help="利き手")
     add_stroke(detect)
+    add_sound(detect)
     add_confidence(detect, DETECTION_MIN_CONFIDENCE)
     detect.add_argument("--height", type=float, help="手首の速さの下限（胴の長さ/秒）")
     detect.add_argument("--prominence", type=float, help="前後と比べたピークの高さの下限（胴の長さ/秒）")
@@ -240,6 +247,7 @@ def _run(args: argparse.Namespace) -> None:
             args.min_confidence,
             args.overwrite,
             Progress("コマ送り画像"),
+            use_sound=not args.no_sound,
         )
         label = get_stroke(args.stroke).label
         print(f"候補 {len(found)} 件: {args.work_dir}/candidates.csv、画像: {args.work_dir}/frames/")
@@ -278,7 +286,9 @@ def _start(args: argparse.Namespace) -> None:
 
 
 def _track(args: argparse.Namespace) -> None:
-    result = workflow.track_match(args.work_dir, args.hand, args.pick, args.stroke, Progress("候補の画像"))
+    result = workflow.track_match(
+        args.work_dir, args.hand, args.pick, args.stroke, Progress("候補の画像"), not args.no_sound
+    )
     for game, coverage in result.coverage:
         name = f"{format_time(game.start_sec)}-{format_time(game.end_sec)}（{SIDES[game.side]}）"
         print(f"{name}: " + ("選手の指定がまだありません" if coverage is None else f"追えた割合 {coverage:.0%}"))
@@ -291,6 +301,9 @@ def _track(args: argparse.Namespace) -> None:
             print(f"  ほかに {result.remaining} か所あります。指定を追加した後に、続きを表示します")
         print(f"  例: `stroke track {args.work_dir} {_pick_example(result.images)}`（写っていなければ番号を 0 にする）")
     print(f"候補 {len(result.candidates)} 件。一覧の画像: {args.work_dir}/pages/")
+    unsure = sum(c.hit_by == HIT_BY_SPEED for c in result.candidates)
+    if unsure:
+        print(f"  うち {unsure} 件は、打った瞬間を音で決められませんでした（画像の時刻に ? が付きます）")
     print(f"選手が合っていれば、次は `stroke finish {args.work_dir} --ids 番号,番号`")
 
 

@@ -23,6 +23,7 @@ from stroke_analysis.common.config import (
     SwingParams,
 )
 from stroke_analysis.common.errors import StrokeAnalysisError
+from stroke_analysis.common.hits import refine_hits
 from stroke_analysis.common.overlay import write_overlay
 from stroke_analysis.common.players import write_players
 from stroke_analysis.common.pose import load_pose, track_pose
@@ -38,6 +39,7 @@ from stroke_analysis.common.schemas import (
     SwingMetrics,
     VideoInfo,
 )
+from stroke_analysis.common.sounds import load_sounds, save_sounds
 from stroke_analysis.common.summary import summarize_scenes, write_scene_csv, write_summary_csv
 from stroke_analysis.common.swings import find_swings, wrist_speed
 from stroke_analysis.common.video import convert_video, load_video_info
@@ -56,7 +58,10 @@ def prepare_video(
     on_progress: ProgressCallback | None = None,
 ) -> VideoInfo:
     """mp4・mov を、向きを直した H.264 の固定フレームレートの動画に変換する。"""
-    return convert_video(Path(input_path), WorkDir(work_dir), fps, overwrite, on_progress)
+    work = WorkDir(work_dir)
+    info = convert_video(Path(input_path), work, fps, overwrite, on_progress)
+    save_sounds(work, info.video_id, Path(input_path))
+    return info
 
 
 def list_players(
@@ -85,9 +90,11 @@ def detect_swings(
     overwrite: bool = False,
     on_progress: ProgressCallback | None = None,
     keep: list[SwingCandidate] | None = None,
+    use_sound: bool = True,
 ) -> list[SwingCandidate]:
     """手首が速く動いた場面を探し、candidates.csv とコマ送り画像を作る。
 
+    音声がある動画では、打った瞬間を打球音で決める（use_sound=False なら手首が最も速い時刻のまま）。
     keep に前回のラベル付きの場面を渡すと、新しい候補にラベルと時刻を引き継ぐ。
     """
     work = WorkDir(work_dir)
@@ -100,7 +107,11 @@ def detect_swings(
     params = params or get_stroke(stroke).swing_params
     pose = load_pose(work)
     speed = wrist_speed(pose, hand, min_confidence, params.smooth_window_sec, params.smooth_order)
-    candidates = keep_labels(find_swings(speed, pose.fps, params), keep or [])
+    candidates = find_swings(speed, pose.fps, params)
+    sounds = load_sounds(work, load_video_info(work).video_id) if use_sound else None
+    if sounds is not None:
+        candidates = refine_hits(candidates, sounds, speed, pose.fps, params)
+    candidates = keep_labels(candidates, keep or [])
     write_contact_sheets(work, pose, candidates, on_progress)
     write_json(work.settings, {"hand": hand, "detection": asdict(params), "min_confidence": min_confidence})
     write_candidates(work.candidates, candidates)

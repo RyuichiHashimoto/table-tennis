@@ -22,7 +22,14 @@ from stroke_analysis.common.review import (
     conflicting_picks,
     find_review_points,
 )
-from stroke_analysis.common.schemas import PlayerPick, ProgressCallback, Summary, SwingCandidate, VideoInfo
+from stroke_analysis.common.schemas import (
+    HIT_BY_USER,
+    PlayerPick,
+    ProgressCallback,
+    Summary,
+    SwingCandidate,
+    VideoInfo,
+)
 from stroke_analysis.common.tracking import MISSING, DetectionTable, track_player
 from stroke_analysis.common.video import load_video_info
 from stroke_analysis.common.workdir import WorkDir, read_json, write_json
@@ -87,6 +94,7 @@ def track_match(
     picks: list[PlayerPick] | None = None,
     stroke: str = DEFAULT_STROKE,
     on_progress: ProgressCallback | None = None,
+    use_sound: bool = True,
 ) -> TrackResult:
     """選手を追い、確かめてほしい画像と、スイングの候補を作る。指定は前回までの分に追加される。"""
     work = WorkDir(work_dir)
@@ -159,7 +167,7 @@ def track_match(
 
     labeled = [scene for scene in old if scene.label]
     result.candidates = api.detect_swings(
-        work_dir, hand, stroke=stroke, overwrite=True, on_progress=on_progress, keep=labeled
+        work_dir, hand, stroke=stroke, overwrite=True, on_progress=on_progress, keep=labeled, use_sound=use_sound
     )
     if labeled:
         result.warnings.append("候補を探し直したため、番号が変わった可能性があります。書いてあったラベルは引き継ぎました")
@@ -203,6 +211,7 @@ def finish_match(
             peak_sec=peak,
             end_sec=min(info.duration_sec, peak + params.after_sec),
             label=spec.label,
+            hit_by=HIT_BY_USER,
         )
         candidates.append(scene)
         added.append(scene)

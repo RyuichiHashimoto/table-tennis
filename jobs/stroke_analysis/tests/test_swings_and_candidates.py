@@ -52,8 +52,8 @@ def test_reads_rows_edited_by_hand(tmp_path, encoding):
     path = tmp_path / "candidates.csv"
     path.write_bytes((HEADER + "3,4.0,4.5,4.9, ＦＨ \n,,2.0,,fh\n,,,,\n4,6,6.5,7,サーブ\n").encode(encoding))
     found = read_candidates(path, SWING_PARAMS, 10)
-    assert found[0] == SwingCandidate(5, 1.5, 2.0, 2.4, "fh")  # 追加した行。空欄は補われる
-    assert found[1] == SwingCandidate(3, 4.0, 4.5, 4.9, "fh")
+    assert found[0] == SwingCandidate(5, 1.5, 2.0, 2.4, "fh", "user")  # 追加した行。空欄は補われる
+    assert found[1] == SwingCandidate(3, 4.0, 4.5, 4.9, "fh", "user")
     assert found[2].label == "サーブ"
 
 

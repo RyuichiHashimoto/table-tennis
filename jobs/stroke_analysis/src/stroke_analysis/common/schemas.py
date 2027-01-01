@@ -93,6 +93,12 @@ class PoseSequence:
         return [(s / self.fps, e / self.fps) for s, e in true_runs(~self.tracked)]
 
 
+# 打った瞬間（peak_sec）の決め方
+HIT_BY_SPEED = "speed"  # 手首が最も速い時刻。打点とは限らない
+HIT_BY_SOUND = "sound"  # 打球音
+HIT_BY_USER = "user"  # 利用者の指定
+
+
 @dataclass(frozen=True)
 class SwingCandidate:
     id: int
@@ -100,6 +106,7 @@ class SwingCandidate:
     peak_sec: float
     end_sec: float
     label: str = ""
+    hit_by: str = HIT_BY_SPEED
 
 
 @dataclass

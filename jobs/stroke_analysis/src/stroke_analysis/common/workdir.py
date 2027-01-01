@@ -17,6 +17,7 @@ class WorkDir:
         self.path = Path(path)
         self.video = self.path / "video.mp4"
         self.video_info = self.path / "video.json"
+        self.sounds = self.path / "sounds.npz"
         self.detections = self.path / "detections.npz"
         self.pose = self.path / "pose.npz"
         self.settings = self.path / "settings.json"

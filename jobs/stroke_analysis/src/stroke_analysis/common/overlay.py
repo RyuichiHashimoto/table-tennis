@@ -6,7 +6,7 @@ from pathlib import Path
 
 from stroke_analysis.common.drawing import HIGHLIGHT_COLOR, draw_skeleton, draw_text
 from stroke_analysis.common.geometry import window_slice
-from stroke_analysis.common.schemas import PoseSequence, ProgressCallback, SwingCandidate
+from stroke_analysis.common.schemas import HIT_BY_SPEED, PoseSequence, ProgressCallback, SwingCandidate
 from stroke_analysis.common.video import FrameReader, VideoWriter, load_video_info
 from stroke_analysis.common.workdir import WorkDir, replace_when_done
 
@@ -55,7 +55,7 @@ def write_overlay(
                 title = f"{label} #{scene.id}  {index / pose.fps:.2f}s  x{speed:g}"
                 draw_text(frame, title, (10, 10), text_height)
                 if hit.start <= index < hit.stop:
-                    draw_text(frame, "HIT", (10, 10 + 3 * text_height), text_height, HIGHLIGHT_COLOR)
+                    draw_text(frame, "HIT?" if scene.hit_by == HIT_BY_SPEED else "HIT", (10, 10 + 3 * text_height), text_height, HIGHLIGHT_COLOR)
                 draw_text(frame, VIDEO_NOTE, (10, info.height), text_height * 2 // 3)
                 writer.write(frame)
                 done += 1
