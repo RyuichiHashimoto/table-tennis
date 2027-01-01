@@ -10,7 +10,13 @@ import time
 
 from stroke_analysis import api, workflow
 from stroke_analysis.common.backends import BACKEND_NAMES, DEFAULT_BACKEND
-from stroke_analysis.common.config import DETECTION_MIN_CONFIDENCE, MIN_KEYPOINT_CONFIDENCE, NOTE_2D
+from stroke_analysis.common.config import (
+    DETECTION_MIN_CONFIDENCE,
+    MIN_KEYPOINT_CONFIDENCE,
+    NOTE_2D,
+    OVERLAY_AFTER_SEC,
+    OVERLAY_BEFORE_SEC,
+)
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.ranges import SIDES, GameRange, format_time, parse_time
 from stroke_analysis.common.schemas import HANDS, PlayerPick, Summary
@@ -105,6 +111,17 @@ def _build_parser() -> argparse.ArgumentParser:
             "--min-confidence", type=float, default=default, help=f"使う関節の信頼度の下限（既定: {default}）"
         )
 
+    def add_video_options(command: argparse.ArgumentParser) -> None:
+        command.add_argument("--speed", type=float, default=0.25, help="スロー動画の再生の速さ（既定: 0.25倍）")
+        for name, default, word in (("before", OVERLAY_BEFORE_SEC, "前"), ("after", OVERLAY_AFTER_SEC, "後")):
+            command.add_argument(
+                f"--{name}",
+                type=float,
+                default=default,
+                metavar="秒",
+                help=f"スロー動画で、ピークの何秒{word}まで見せるか（既定: {default}）",
+            )
+
     start = add("start", "試合 1/3: 動画を変換して骨格を推定し、選手を選ぶ画像を作る（時間がかかる）")
     start.add_argument("input", help="mp4 か mov")
     start.add_argument("work_dir", help="結果を置く作業フォルダ（動画1本につき1つ）")
@@ -137,7 +154,7 @@ def _build_parser() -> argparse.ArgumentParser:
     finish.add_argument(
         "--add", type=_time, action="append", metavar="時刻", help="候補に漏れた場面の、打つ瞬間の時刻"
     )
-    finish.add_argument("--speed", type=float, default=0.25, help="スロー動画の再生の速さ（既定: 0.25倍）")
+    add_video_options(finish)
     add_stroke(finish)
 
     prepare = add("prepare", "工程ごと 1: 動画を分析用に変換する")
@@ -177,7 +194,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
     overlay = add("overlay", "工程ごと 6: 骨格付きのスロー動画を作る")
     overlay.add_argument("work_dir")
-    overlay.add_argument("--speed", type=float, default=0.25, help="再生の速さ（既定: 0.25倍）")
+    add_video_options(overlay)
     add_stroke(overlay)
     add_confidence(overlay)
 
@@ -232,7 +249,13 @@ def _run(args: argparse.Namespace) -> None:
         print(f"{len(results)} 場面の指標を計算しました")
     elif args.command == "overlay":
         for path in api.render_overlay(
-            args.work_dir, args.speed, args.stroke, args.min_confidence, Progress("スロー動画")
+            args.work_dir,
+            args.speed,
+            args.stroke,
+            args.min_confidence,
+            Progress("スロー動画"),
+            args.before,
+            args.after,
         ):
             print(f"スロー動画: {path}")
     elif args.command == "summary":
@@ -273,7 +296,14 @@ def _track(args: argparse.Namespace) -> None:
 
 def _finish(args: argparse.Namespace) -> None:
     result = workflow.finish_match(
-        args.work_dir, args.ids, args.add, args.stroke, args.speed, Progress("スロー動画")
+        args.work_dir,
+        args.ids,
+        args.add,
+        args.stroke,
+        args.speed,
+        Progress("スロー動画"),
+        args.before,
+        args.after,
     )
     for scene in result.added:
         print(f"{format_time(scene.peak_sec)} の場面を {scene.id} 番として追加しました")

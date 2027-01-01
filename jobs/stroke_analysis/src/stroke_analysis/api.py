@@ -14,7 +14,14 @@ from stroke_analysis.common.candidates import (
     write_candidates,
     write_contact_sheets,
 )
-from stroke_analysis.common.config import DETECTION_MIN_CONFIDENCE, MIN_KEYPOINT_CONFIDENCE, NOTE_2D, SwingParams
+from stroke_analysis.common.config import (
+    DETECTION_MIN_CONFIDENCE,
+    MIN_KEYPOINT_CONFIDENCE,
+    NOTE_2D,
+    OVERLAY_AFTER_SEC,
+    OVERLAY_BEFORE_SEC,
+    SwingParams,
+)
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.overlay import write_overlay
 from stroke_analysis.common.players import write_players
@@ -145,10 +152,14 @@ def render_overlay(
     stroke: str = DEFAULT_STROKE,
     min_confidence: float = MIN_KEYPOINT_CONFIDENCE,
     on_progress: ProgressCallback | None = None,
+    before_sec: float = OVERLAY_BEFORE_SEC,
+    after_sec: float = OVERLAY_AFTER_SEC,
 ) -> list[Path]:
     """ラベルを付けた場面をつないだ、骨格付きのスロー動画を作る。手前側と奥側は別の動画にする。"""
     if not 0.05 <= speed <= 1:
         raise StrokeAnalysisError("速さは 0.05〜1 で指定してください")
+    if not (0 <= before_sec <= 10 and 0 <= after_sec <= 10):
+        raise StrokeAnalysisError("スロー動画の前後の秒数は 0〜10 で指定してください")
     work, spec = WorkDir(work_dir), get_stroke(stroke)
     pose, folder = load_pose(work), work.stroke_dir(spec.name)
     by_side: dict[str, list[SwingCandidate]] = {}
@@ -164,6 +175,8 @@ def render_overlay(
             speed=speed,
             min_confidence=min_confidence,
             hit_window_sec=spec.hit_window_sec,
+            before_sec=before_sec,
+            after_sec=after_sec,
             on_progress=on_progress,
         )
         for side, scenes in by_side.items()

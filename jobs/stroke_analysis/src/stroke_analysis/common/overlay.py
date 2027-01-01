@@ -22,11 +22,22 @@ def write_overlay(
     speed: float,
     min_confidence: float,
     hit_window_sec: float,
+    before_sec: float,
+    after_sec: float,
     on_progress: ProgressCallback | None = None,
 ) -> Path:
     info = load_video_info(work)
     points = pose.reliable_keypoints(min_confidence)
-    ranges = [window_slice(pose.frame_count, pose.fps, s.start_sec, s.end_sec) for s in scenes]
+    # 場面の開始と終了がもっと外側なら、そちらに合わせる
+    ranges = [
+        window_slice(
+            pose.frame_count,
+            pose.fps,
+            min(s.start_sec, s.peak_sec - before_sec),
+            max(s.end_sec, s.peak_sec + after_sec),
+        )
+        for s in scenes
+    ]
     total = sum(r.stop - r.start for r in ranges)
     text_height = max(12, info.height // 40)
     done = 0

@@ -11,6 +11,7 @@ from stroke_analysis import api
 from stroke_analysis.common.backends import DEFAULT_BACKEND, resolve_backend
 from stroke_analysis.common.backends.base import PoseBackend
 from stroke_analysis.common.candidates import read_candidates, write_candidates
+from stroke_analysis.common.config import OVERLAY_AFTER_SEC, OVERLAY_BEFORE_SEC
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.players import write_detected_players
 from stroke_analysis.common.pose import build_pose, detect_ranges, load_detections, resolve_picks, save_pose
@@ -172,6 +173,8 @@ def finish_match(
     stroke: str = DEFAULT_STROKE,
     speed: float = 0.25,
     on_progress: ProgressCallback | None = None,
+    before_sec: float = OVERLAY_BEFORE_SEC,
+    after_sec: float = OVERLAY_AFTER_SEC,
 ) -> FinishResult:
     """番号でラベルを付け、指標、集計、スロー動画を作る。
 
@@ -207,7 +210,9 @@ def finish_match(
         write_candidates(work.candidates, sorted(candidates, key=lambda c: c.peak_sec))
     api.compute_metrics(work_dir, stroke=stroke)
     summary = api.summarize(work_dir, stroke)
-    videos = api.render_overlay(work_dir, speed, stroke, on_progress=on_progress)
+    videos = api.render_overlay(
+        work_dir, speed, stroke, on_progress=on_progress, before_sec=before_sec, after_sec=after_sec
+    )
     return FinishResult(summary, videos, added)
 
 

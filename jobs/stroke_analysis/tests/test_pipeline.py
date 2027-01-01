@@ -82,11 +82,15 @@ def test_whole_pipeline(analyzed, capsys):
         rows = list(csv.DictReader((work / "forehand" / name).open(encoding="utf-8-sig")))
         assert rows and all(r["note"] == NOTE_2D for r in rows)
 
-    (video,) = render_overlay(work, speed=0.25)
-    duration = float(subprocess.run(
-        ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
-        capture_output=True, text=True, check=True).stdout)  # fmt: skip
-    assert duration == pytest.approx(2 * 0.9 * 4, abs=0.4)  # 0.9秒の場面が2つ、4倍の長さ
+    def seconds(**options):
+        (video,) = render_overlay(work, speed=0.25, **options)
+        return float(subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
+            capture_output=True, text=True, check=True).stdout)  # fmt: skip
+
+    assert seconds() == pytest.approx(2 * 2.0 * 4, abs=0.6)  # 前後1秒の場面が2つ、4倍の長さ
+    assert seconds(before_sec=0, after_sec=0) == pytest.approx(2 * 0.9 * 4, abs=0.4)  # 場面の範囲よりは短くしない
+    assert seconds(before_sec=0.5, after_sec=1.5) == pytest.approx(2 * 2.0 * 4, abs=0.6)
 
     relabel(work, ["fh", "fh", "fh"])
     with pytest.raises(StrokeAnalysisError, match="metrics"):
