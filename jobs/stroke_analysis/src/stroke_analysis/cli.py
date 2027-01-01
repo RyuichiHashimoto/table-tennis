@@ -81,6 +81,16 @@ def _time(text: str) -> float:
         raise argparse.ArgumentTypeError(f"時刻は「4:35.5」か秒で指定してください: {text}") from exc
 
 
+def _hit(text: str) -> tuple[int, float]:
+    try:
+        number, _, when = text.partition(":")
+        return int(number), parse_time(when)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(
+            f"「番号:時刻」の形で指定してください（例: 28:5:41.74 か 28:341.74）: {text}"
+        ) from exc
+
+
 def _ids(text: str) -> list[int]:
     """「1,2,8-10」を番号の一覧にする。"""
     try:
@@ -157,6 +167,11 @@ def _build_parser() -> argparse.ArgumentParser:
     finish = add("finish", "試合 3/3: 番号でラベルを付け、集計とスロー動画を作る")
     finish.add_argument("work_dir")
     finish.add_argument("--ids", type=_ids, metavar="番号", help="対象の打法の候補の番号（例: 1,2,8-10）")
+    finish.add_argument("--include", type=_ids, metavar="番号", help="今の選択に追加する番号")
+    finish.add_argument("--exclude", type=_ids, metavar="番号", help="今の選択から外す番号")
+    finish.add_argument(
+        "--hit", type=_hit, action="append", metavar="番号:時刻", help="打った瞬間を直す（例: 28:5:41.74 か 28:341.74）"
+    )
     finish.add_argument(
         "--add", type=_time, action="append", metavar="時刻", help="候補に漏れた場面の、打つ瞬間の時刻"
     )
@@ -317,6 +332,9 @@ def _finish(args: argparse.Namespace) -> None:
         Progress("スロー動画"),
         args.before,
         args.after,
+        args.include,
+        args.exclude,
+        dict(args.hit or []),
     )
     for scene in result.added:
         print(f"{format_time(scene.peak_sec)} の場面を {scene.id} 番として追加しました")

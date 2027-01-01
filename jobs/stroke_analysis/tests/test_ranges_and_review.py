@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from stroke_analysis.cli import _ids, _pick, _range
+from stroke_analysis.cli import _hit, _ids, _pick, _range
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.ranges import GameRange, format_time, load_ranges, parse_time, save_ranges, side_at
 from stroke_analysis.common.review import best_selection_second, conflicting_picks, find_review_points
@@ -27,6 +27,7 @@ def test_format_time_can_be_typed_back():
 def test_command_line_values():
     assert _pick("4:35:3") == PlayerPick(275, 3) and _pick("12.5:0") == PlayerPick(12.5, 0)
     assert _range("near=0:30-4:30") == GameRange("near", 30, 270)
+    assert _hit("28:5:41.74") == (28, 341.74) and _hit("28:341.74") == (28, 341.74)
     assert _ids("1, 2,8-10") == [1, 2, 8, 9, 10]
 
 

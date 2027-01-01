@@ -67,6 +67,22 @@ def test_labels_survive_tracking_again(match):
     assert any("引き継ぎました" in w for w in result.warnings)
 
 
+def test_selection_and_hits_can_be_updated_later(match):
+    source, work, backend = match
+    images = start_match(source, work, RANGES, backend)
+    track_match(work, "right", [PlayerPick(i.time_sec, 2) for i in images])
+    finish_match(work, ids=[1, 2])
+    finish_match(work, include=[3], exclude=[2], hits={1: 2.2})
+    assert labels(work) == {2.2: "fh", 3.5: "", 7.0: "fh", 8.5: ""}
+    first = read_candidates(work / "candidates.csv", SWING_PARAMS, 10)[0]
+    assert (first.start_sec, first.end_sec, first.hit_by) == (pytest.approx(1.7), pytest.approx(2.6), "user")
+    with pytest.raises(StrokeAnalysisError, match="候補に無い番号"):
+        finish_match(work, hits={99: 2.0})
+    with pytest.raises(StrokeAnalysisError, match="動画の長さ"):
+        finish_match(work, hits={1: 99.0})
+    assert labels(work)[2.2] == "fh"  # 誤った指定では何も変わらない
+
+
 def test_wrong_person_is_pointed_out(match):
     source, work, backend = match
     images = start_match(source, work, [GameRange("near", 0, 9.9)], backend)

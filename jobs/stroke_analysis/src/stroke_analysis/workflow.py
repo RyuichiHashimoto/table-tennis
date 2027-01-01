@@ -11,7 +11,7 @@ from stroke_analysis import api
 from stroke_analysis.common.backends import DEFAULT_BACKEND, resolve_backend
 from stroke_analysis.common.backends.base import PoseBackend
 from stroke_analysis.common.candidates import read_candidates, write_candidates
-from stroke_analysis.common.config import OVERLAY_AFTER_SEC, OVERLAY_BEFORE_SEC
+from stroke_analysis.common.config import OVERLAY_AFTER_SEC, OVERLAY_BEFORE_SEC, SwingParams
 from stroke_analysis.common.errors import StrokeAnalysisError
 from stroke_analysis.common.players import write_detected_players
 from stroke_analysis.common.pose import build_pose, detect_ranges, load_detections, resolve_picks, save_pose
@@ -183,39 +183,40 @@ def finish_match(
     on_progress: ProgressCallback | None = None,
     before_sec: float = OVERLAY_BEFORE_SEC,
     after_sec: float = OVERLAY_AFTER_SEC,
+    include: list[int] | None = None,
+    exclude: list[int] | None = None,
+    hits: dict[int, float] | None = None,
 ) -> FinishResult:
     """番号でラベルを付け、指標、集計、スロー動画を作る。
 
     ids を渡すと、その番号だけがこの打法になる。省くと candidates.csv のラベルをそのまま使う。
+    include と exclude は、今の選択に番号を足し引きする。hits は {番号: 打った瞬間の秒} で打点を直す。
     """
     work, spec = WorkDir(work_dir), get_stroke(stroke)
     work.require(work.candidates, "track")
     info = load_video_info(work)
     params = spec.swing_params
     candidates = read_candidates(work.candidates, params, info.duration_sec)
-    if ids is not None:
-        unknown = sorted(set(ids) - {c.id for c in candidates})
-        if unknown:
-            raise StrokeAnalysisError(f"候補に無い番号です: {', '.join(map(str, unknown))}")
-        candidates = [
-            replace(c, label=spec.label if c.id in ids else "" if c.label == spec.label else c.label)
-            for c in candidates
-        ]
+    hits = hits or {}
+    unknown = sorted({*(ids or []), *(include or []), *(exclude or []), *hits} - {c.id for c in candidates})
+    if unknown:
+        raise StrokeAnalysisError(f"候補に無い番号です: {', '.join(map(str, unknown))}")
+    chosen = {c.id for c in candidates if c.label == spec.label} if ids is None else set(ids)
+    chosen = (chosen | set(include or [])) - set(exclude or [])
+    updated = [
+        replace(c, label=spec.label if c.id in chosen else "" if c.label == spec.label else c.label)
+        for c in candidates
+    ]
+    updated = [_with_hit(c, hits[c.id], info, params) if c.id in hits else c for c in updated]
+    changed = updated != candidates
+    candidates = updated
     added = []
     for peak in added_times or []:
-        if peak > info.duration_sec:
-            raise StrokeAnalysisError(f"追加する時刻が動画の長さを超えています: {format_time(peak)}")
-        scene = SwingCandidate(
-            id=max((c.id for c in candidates), default=0) + 1,
-            start_sec=max(0.0, peak - params.before_sec),
-            peak_sec=peak,
-            end_sec=min(info.duration_sec, peak + params.after_sec),
-            label=spec.label,
-            hit_by=HIT_BY_USER,
-        )
+        new_id = max((c.id for c in candidates), default=0) + 1
+        scene = _with_hit(SwingCandidate(new_id, peak, peak, peak, spec.label), peak, info, params)
         candidates.append(scene)
         added.append(scene)
-    if ids is not None or added:
+    if changed or added:
         write_candidates(work.candidates, sorted(candidates, key=lambda c: c.peak_sec))
     api.compute_metrics(work_dir, stroke=stroke)
     summary = api.summarize(work_dir, stroke)
@@ -223,6 +224,19 @@ def finish_match(
         work_dir, speed, stroke, on_progress=on_progress, before_sec=before_sec, after_sec=after_sec
     )
     return FinishResult(summary, videos, added)
+
+
+def _with_hit(scene: SwingCandidate, hit: float, info: VideoInfo, params: SwingParams) -> SwingCandidate:
+    """利用者が指定した時刻を打点にし、場面の開始と終了も合わせる。"""
+    if hit > info.duration_sec:
+        raise StrokeAnalysisError(f"時刻が動画の長さを超えています: {format_time(hit)}")
+    return replace(
+        scene,
+        start_sec=max(0.0, hit - params.before_sec),
+        peak_sec=hit,
+        end_sec=min(info.duration_sec, hit + params.after_sec),
+        hit_by=HIT_BY_USER,
+    )
 
 
 def _part(table: DetectionTable, first: int, end: int) -> DetectionTable:
