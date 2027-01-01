@@ -1,0 +1,11 @@
+.venv/
+data/
+__pycache__/
+.pytest_cache/
+*.pt
+*.onnx
+*_openvino_model/
+*.mp4
+*.mov
+*.MOV
+*.npz

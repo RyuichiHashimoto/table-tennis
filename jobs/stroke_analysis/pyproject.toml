@@ -1,0 +1,46 @@
+[project]
+name = "stroke-analysis"
+version = "0.1.0"
+description = "卓球の動画から、対象選手の打法ごとの姿勢を手元のPCだけで分析する"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+  "numpy>=2.0",
+  "scipy>=1.14",
+  "opencv-python-headless>=4.10",
+  "torch>=2.6",
+  "torchvision>=0.21",
+  "ultralytics>=8.4.269",
+  "openvino>=2025.2",
+]
+
+[project.scripts]
+stroke = "stroke_analysis.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/stroke_analysis"]
+
+# GPU用の大きなライブラリを入れないよう、CPU版のPyTorchを使う
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+# ultralytics は画面表示つきの opencv-python を要求する。headless 版と中身が重なって壊れるため、片方だけにする
+[tool.uv]
+override-dependencies = ["opencv-python ; python_version < '0'"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["tests"]

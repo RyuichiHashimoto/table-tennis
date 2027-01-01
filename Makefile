@@ -40,9 +40,6 @@ log-backend-container:
 run-schedule-job:
 	docker compose exec -T table-tennis-backend uv run python -m jobs.schedule.job
 
-run-video-analysis-job:
-	docker compose exec -T table-tennis-backend uv run python -m jobs.video_analysis.job $(ARGS)
-
 ## ------------------  DB ------------------
 
 up-db-container:
