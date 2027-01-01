@@ -109,7 +109,8 @@ def track_player(
 ) -> np.ndarray:
     """利用者の指定（フレーム、検出の番号）から、各フレームの検出の番号を決める。
 
-    隣り合う指定の間は両側から追い、結果が食い違うフレームは欠損にする。
+    隣り合う指定の間は両側から追う。片側だけが次の指定の人に届けばそちらを使い、
+    それ以外で結果が食い違うフレームは欠損にする。
     """
     count = len(table.frames)
     result = np.full(count, MISSING, dtype=int)
@@ -122,8 +123,16 @@ def track_player(
         _follow(table, last_frame, last_person, count - 1, fps, params),
     ]
     for (left, left_person), (right, right_person) in zip(anchors, anchors[1:]):
-        forward = _follow(table, left, left_person, right - 1, fps, params)
-        backward = _follow(table, right, right_person, left + 1, fps, params)
+        forward = _follow(table, left, left_person, right, fps, params)
+        backward = _follow(table, right, right_person, left, fps, params)
+        forward_arrived = forward.get(right) == right_person
+        backward_arrived = backward.get(left) == left_person
+        if forward_arrived != backward_arrived:
+            # 片側だけが次の指定の人に届いたなら、もう片側は途中で別の人に移っている
+            paths.append(forward if forward_arrived else backward)
+            continue
+        # 指定したフレームでは、追跡の結果より利用者の指定を優先する
+        forward[right], backward[left] = right_person, left_person
         conflicts = {i for i in forward.keys() & backward.keys() if forward[i] != backward[i]}
         paths.append({i: p for i, p in (forward | backward).items() if i not in conflicts})
     for path in paths:

@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import numpy as np
 
 from stroke_analysis.common.schemas import FrameDetections
@@ -46,3 +48,17 @@ def test_conflicting_picks_leave_the_gap_missing():
     frames = [[(100, RED), (300, RED)] for _ in range(20)]
     people = track_player(table_of(frames), [(0, 0), (19, 1)], 30)
     assert people[0] == 0 and people[19] == 1 and (people[1:19] == MISSING).all()
+
+
+def test_uses_the_side_that_reaches_the_next_pick():
+    """後ろからの追跡だけが途中で別の人に移る場合、次の指定に届いた前からの結果を使う。"""
+
+    def follow(table, start, person, stop, fps, params):
+        if stop >= start:
+            return {i: person for i in range(start, stop + 1)}
+        return {i: person if i > 15 else 1 - person for i in range(start, stop - 1, -1)}
+
+    frames = [[(100, RED), (300, RED)] for _ in range(20)]
+    with patch("stroke_analysis.common.tracking._follow", follow):
+        people = track_player(table_of(frames), [(0, 0), (19, 0)], 30)
+    assert (people == 0).all()
