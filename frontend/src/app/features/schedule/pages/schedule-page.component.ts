@@ -24,7 +24,7 @@ import {
   typeLabel,
 } from './schedule-format';
 import { ScheduleSourceFilter, scheduleSourceCategory } from './schedule-source';
-import { VIEW_MODE_OPTIONS, ScheduleViewMode, loadViewMode, saveViewMode } from './schedule-view-mode';
+import { VIEW_MODE_OPTIONS, ScheduleViewMode } from './schedule-view-mode';
 import { venueMapUrl } from './venue-map-url';
 
 interface ScheduledMatch extends ScheduleFormat {
@@ -89,9 +89,9 @@ export class SchedulePageComponent implements OnInit {
   /** カレンダーで選んだ日（YYYY-MM-DD）。空なら日付では絞り込まない */
   selectedDates: readonly string[] = [];
   readonly mapAvailable = canUseGoogleMaps();
-  viewMode: ScheduleViewMode = this.mapAvailable ? loadViewMode() : 'list';
+  viewMode: ScheduleViewMode = 'list';
   /** 地図を一度でも開いていれば true */
-  mapOpened = this.viewMode === 'map';
+  mapOpened = false;
   selectedPinKey: string | null = null;
   readonly openSections = new Set<ScheduleExtraSection['key']>();
 
@@ -126,7 +126,6 @@ export class SchedulePageComponent implements OnInit {
   setViewMode(mode: ScheduleViewMode): void {
     this.viewMode = mode;
     if (mode === 'map') this.mapOpened = true;
-    saveViewMode(mode);
   }
 
   /** カレンダーに出す件数。日付以外の条件を一覧とそろえる。 */
