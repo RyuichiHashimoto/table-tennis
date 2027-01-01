@@ -57,8 +57,13 @@ def compute(pose: PoseSequence, scene: SwingCandidate, hand: str, min_confidence
             values[f"{phase}_{name}"] = value
 
     params = config.SWING_PARAMS
-    speed = wrist_speed(pose, hand, min_confidence, params.smooth_window_sec, params.smooth_order)
-    speed = speed[window(scene.start_sec, scene.end_sec)]
+    # 場面ごとに動画全体を計算し直さないよう、前後だけを切り出す
+    margin = TORSO_WINDOW_SEC + params.smooth_window_sec
+    around = window(scene.start_sec - margin, scene.end_sec + margin)
+    part = PoseSequence(pose.fps, pose.keypoints[around], pose.confidence[around], pose.boxes[around])
+    frames = window(scene.start_sec, scene.end_sec)
+    speed = wrist_speed(part, hand, min_confidence, params.smooth_window_sec, params.smooth_order)
+    speed = speed[frames.start - around.start : frames.stop - around.start]
     values["max_wrist_speed"] = float(np.nanmax(speed)) if np.isfinite(speed).any() else float("nan")
     return SwingMetrics(id=scene.id, peak_sec=peak, values=values)
 

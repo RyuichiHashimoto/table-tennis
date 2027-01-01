@@ -82,7 +82,7 @@ def test_whole_pipeline(analyzed, capsys):
         rows = list(csv.DictReader((work / "forehand" / name).open(encoding="utf-8-sig")))
         assert rows and all(r["note"] == NOTE_2D for r in rows)
 
-    video = render_overlay(work, speed=0.25)
+    (video,) = render_overlay(work, speed=0.25)
     duration = float(subprocess.run(
         ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(video)],
         capture_output=True, text=True, check=True).stdout)  # fmt: skip

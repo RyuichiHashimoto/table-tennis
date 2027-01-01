@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+from dataclasses import replace
 import io
 import math
 from pathlib import Path
@@ -14,6 +15,7 @@ import numpy as np
 from stroke_analysis.common.config import MIN_KEYPOINT_CONFIDENCE, SwingParams
 from stroke_analysis.common.drawing import CENTER_COLOR, HIGHLIGHT_COLOR, draw_skeleton, draw_text
 from stroke_analysis.common.errors import StrokeAnalysisError
+from stroke_analysis.common.ranges import format_time
 from stroke_analysis.common.schemas import PoseSequence, ProgressCallback, SwingCandidate
 from stroke_analysis.common.video import FrameReader
 from stroke_analysis.common.workdir import WorkDir, replace_when_done
@@ -21,9 +23,16 @@ from stroke_analysis.common.workdir import WorkDir, replace_when_done
 COLUMNS = ["id", "start_sec", "peak_sec", "end_sec", "label"]
 CSV_ENCODING = "utf-8-sig"  # Excel で開いても文字化けしない
 
+SAME_SCENE_SEC = 0.15  # 候補を探し直したとき、同じ場面とみなすピークのずれ
+
 SHEET_COLUMNS, SHEET_ROWS = 4, 2
 PEAK_CELL = 4  # コマ送り画像の何番目にピークを置くか（0から数える）
 CELL_WIDTH, CELL_HEIGHT = 320, 320
+# 一覧画像：1枚に12件、1件につき5コマを並べる
+PAGE_COLUMNS, PAGE_ROWS = 2, 6
+PAGE_CELLS = (0, 2, PEAK_CELL, 5, 7)  # コマ送り画像の何番目を使うか
+PAGE_CELL_SIZE = 180
+PAGE_GAP = 12
 CROP_MARGIN = 1.5  # 選手の身長の何倍の範囲を切り出すか
 
 
@@ -92,6 +101,21 @@ def read_candidates(path: Path, params: SwingParams, duration_sec: float) -> lis
     return sorted(candidates, key=lambda c: c.peak_sec)
 
 
+def keep_labels(found: list[SwingCandidate], labeled: list[SwingCandidate]) -> list[SwingCandidate]:
+    """探し直した候補に、前のラベルと、手で直した時刻を引き継ぐ。"""
+    result = list(found)
+    for scene in labeled:
+        near = [
+            i for i, c in enumerate(result) if not c.label and abs(c.peak_sec - scene.peak_sec) <= SAME_SCENE_SEC
+        ]
+        if near:
+            index = min(near, key=lambda i: abs(result[i].peak_sec - scene.peak_sec))
+            result[index] = replace(scene, id=result[index].id)
+        else:
+            result.append(replace(scene, id=max((c.id for c in result), default=0) + 1))
+    return sorted(result, key=lambda c: c.peak_sec)
+
+
 def _sheet_frames(candidate: SwingCandidate, fps: float, frame_count: int) -> list[int]:
     """コマ送り画像に使うフレーム。PEAK_CELL 番目が必ずピークになる。"""
     before = np.linspace(candidate.start_sec, candidate.peak_sec, PEAK_CELL + 1)
@@ -120,9 +144,12 @@ def _crop(image: np.ndarray, boxes: np.ndarray) -> np.ndarray:
 def write_contact_sheets(
     work: WorkDir, pose: PoseSequence, candidates: list[SwingCandidate], on_progress: ProgressCallback | None = None
 ) -> None:
-    """候補ごとに、開始からピークを経て終了までのコマ送り画像を作る。"""
+    """候補ごとのコマ送り画像と、12件ずつ並べた一覧を作る。"""
     work.frames.mkdir(exist_ok=True)
-    for old in work.frames.glob("swing_*.jpg"):  # 前回の候補の画像を残すと、番号が食い違う
+    work.pages.mkdir(exist_ok=True)
+    per_page = PAGE_COLUMNS * PAGE_ROWS
+    strips: list[np.ndarray] = []
+    for old in [*work.frames.glob("swing_*.jpg"), *work.pages.glob("page_*.jpg")]:  # 前回の候補の画像を残すと、番号が食い違う
         old.unlink()
     points = pose.reliable_keypoints(MIN_KEYPOINT_CONFIDENCE)
     with FrameReader(work.video) as reader:
@@ -147,5 +174,27 @@ def write_contact_sheets(
             path = work.frames / f"swing_{candidate.id:03d}.jpg"
             if not cv2.imwrite(str(path), np.vstack(rows)):
                 raise StrokeAnalysisError(f"画像を保存できません: {path}")
+            strips.append(_page_strip(candidate, images))
+            if len(strips) == per_page or done == len(candidates):
+                _write_page(work.pages / f"page_{(done - 1) // per_page + 1:02d}.jpg", strips)
+                strips = []
             if on_progress:
                 on_progress(done, len(candidates))
+
+
+def _page_strip(candidate: SwingCandidate, images: list[np.ndarray]) -> np.ndarray:
+    size = (PAGE_CELL_SIZE, PAGE_CELL_SIZE)
+    strip = np.hstack([cv2.resize(images[i], size, interpolation=cv2.INTER_AREA) for i in PAGE_CELLS])
+    title = f"#{candidate.id}  {format_time(candidate.peak_sec)}"
+    draw_text(strip, title, (0, PAGE_CELL_SIZE), 20, HIGHLIGHT_COLOR)
+    return strip
+
+
+def _write_page(path: Path, strips: list[np.ndarray]) -> None:
+    height, width = (size + PAGE_GAP for size in strips[0].shape[:2])
+    page = np.full((math.ceil(len(strips) / PAGE_COLUMNS) * height, PAGE_COLUMNS * width, 3), 60, dtype=np.uint8)
+    for i, strip in enumerate(strips):
+        row, column = divmod(i, PAGE_COLUMNS)
+        page[row * height : (row + 1) * height - PAGE_GAP, column * width : (column + 1) * width - PAGE_GAP] = strip
+    if not cv2.imwrite(str(path), page):
+        raise StrokeAnalysisError(f"画像を保存できません: {path}")

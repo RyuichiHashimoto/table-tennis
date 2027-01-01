@@ -26,58 +26,64 @@ uv sync
 
 Python 3.12 と必要なライブラリは `uv sync` が用意します。以下のコマンドは、すべて `jobs/stroke_analysis` で実行します。
 
-最初に `players` を実行したときだけ、モデルの重み（約50MB）を `data/models/` にダウンロードします。以降はインターネット接続なしで動きます。
+最初に `start` か `players` を実行したときだけ、モデルの重み（約50MB）を `data/models/` にダウンロードします。以降はインターネット接続なしで動きます。
 
-## 使い方
+## 試合1本を分析する
 
-動画1本につき、作業フォルダを1つ使います。`data/` は Git の対象外なので、動画も結果もここに置いてください。
+15〜30分の試合を、3つのコマンドで分析します。間に2回、画像を見て番号を選ぶ作業があります。
+`data/` は Git の対象外なので、動画も結果もここに置いてください。作業フォルダは動画1本につき1つです。
 
-### 1. 動画を変換する
+### 1. 骨格を推定する（放置でよい）
 
-```bash
-uv run stroke prepare ~/Videos/match.mov data/match
-```
-
-mp4 と mov を、向きを直した H.264 の固定フレームレートの動画にします。スマホの HEVC や可変フレームレートにも対応します。60fps を超える動画は 60fps にします（`--fps` で変更できます）。
-
-### 2. 選手に番号を付ける
+動画を見て、ゲームごとの時間と、**分析する選手がその間にいる側**（`near`: 手前側、`far`: 奥側）を書きます。
 
 ```bash
-uv run stroke players data/match --time 12
+uv run stroke start ~/Videos/match.mp4 data/match \
+  --range far=0:05-4:20 --range near=4:45-7:25 --range far=7:45-10:50
 ```
 
-`data/match/players_12.000.jpg` を開き、分析する選手の番号を確かめます。対象の選手がほかの人と重なっていない時刻を選んでください。
+CPU だけで動かすため、範囲の長さと同じくらいの時間がかかります。途中で止めても、同じコマンドで続きから再開します。範囲を変えて実行し直したときも、増えた部分だけを処理します。
 
-### 3. 骨格を推定する
+終わると、ゲームごとに1枚、人物に番号を付けた画像ができます。
+
+### 2. 選手を選ぶ
+
+表示された画像を開き、分析する選手の番号を `--pick 時刻:番号` で指定します。**選ぶのは、すべての画像で同じ1人です。** 番号は画像ごとに左から付け直すので、同じ人でも変わります。
 
 ```bash
-uv run stroke pose data/match --pick 12:3
+uv run stroke track data/match --hand right --pick 0:42:3 --pick 5:10:4 --pick 8:01:2
 ```
 
-12秒の画像の3番の人を、動画の前後へ追います。確信が持てないフレームは、別の人で埋めずに欠損にします。
+- 対象の選手が写っていない画像は、番号を `0` にします（例: `--pick 0:42:0`）。
+- 長く見失った所や、別の人に移った疑いがある所があれば、確認用の画像を最大10枚作ります。番号を `--pick` で追加してやり直すと、結果が良くなります。前回までの指定は覚えているので、**追加分だけ**書きます。間違えたときは、同じ時刻をもう一度指定すると置き換わります。
+- すべてに答える必要はありません。見失った所は欠損のままになり、別の人では埋めません。
 
-見失った区間が表示されたら、その中の時刻で `players` を実行し、`--pick` を**追加**してやり直します。
+同時に、利き手の手首が速く動いた場面を候補にして、12件ずつ並べた一覧を `data/match/pages/` に作ります。大きい画像は `data/match/frames/swing_番号.jpg` です。黄色い枠のコマがピークです。
+
+### 3. フォアハンドを選んで仕上げる
+
+候補には、サーブ、素振り、歩行、球拾いも混ざります。一覧を見て、フォアハンドの番号を指定します。
 
 ```bash
-uv run stroke players data/match --time 95
-uv run stroke pose data/match --pick 12:3 --pick 95:2
+uv run stroke finish data/match --ids 1,2,8-10,15
 ```
 
-骨格推定の結果は全員分を保存してあるので、2回目以降はすぐ終わります。別の人を追っているときも、正しい選手を `--pick` で追加すれば直せます。
+- 全部を選ばなくても構いません。傾向を見るなら、手前側と奥側でそれぞれ20〜30場面が目安です。
+- 候補に漏れた場面は、打った瞬間の時刻で追加します（例: `--add 6:12.4`）。追加した場面にも番号が付きます。
+- `--ids` は毎回、選ぶ番号を**すべて**書きます。書かなかった番号は対象から外れます。
+- `candidates.csv` を直接編集したときは、`--ids` を付けずに実行します。
 
-### 4. スイングの候補を探す
+結果は `data/match/forehand/` にできます。**手前側と奥側は、写る角度と大きさが違うため、分けて集計します。**
 
-```bash
-uv run stroke detect data/match --hand right
-```
+| ファイル | 内容 |
+|---|---|
+| `metrics.csv` | 場面ごとの指標。計算できなかった値は空欄 |
+| `summary.csv` | 立ち位置と指標ごとの場面数、中央値、四分位範囲（`q1`〜`q3`） |
+| `forehand_slow_near.mp4` / `forehand_slow_far.mp4` | 選んだ場面をつないだ骨格付きのスロー動画（0.25倍。`--speed` で変更） |
 
-利き手の手首が速く動いた場面を `candidates.csv` に、各場面のコマ送り画像を `frames/swing_番号.jpg` に出力します。黄色い枠のコマがピークです。
+最初の1本は、スロー動画で骨格が選手に合っているかを確かめてください。
 
-候補が多すぎる、または少なすぎるときは、`--height`（速さの下限、既定 4.5）、`--prominence`（ピークの高さ、既定 2.5）、`--distance-sec`（最短の間隔、既定 0.7秒）を変え、`--overwrite` を付けてやり直します。**`--overwrite` は、書き込んだラベルも消します。**
-
-### 5. ラベルを書く
-
-候補には、サーブ、素振り、歩行、球拾いも混ざります。コマ送り画像を見ながら `candidates.csv` を編集してください。
+### candidates.csv を直接編集する
 
 | 列 | 内容 |
 |---|---|
@@ -86,30 +92,26 @@ uv run stroke detect data/match --hand right
 | `peak_sec` | 手首が最も速い時刻（秒）。**打球の瞬間の近似**なので、ずれていれば直す |
 | `label` | フォアハンドなら `fh`。それ以外は空欄か、好きなメモ |
 
-漏れた場面は行を追加します。`peak_sec` と `label` だけ書けば、番号、開始（0.5秒前）、終了（0.4秒後）は自動で補います。
+行を追加するときは `peak_sec` と `label` だけ書けば、番号、開始（0.5秒前）、終了（0.4秒後）は自動で補います。
 
-```csv
-id,start_sec,peak_sec,end_sec,label
-1,11.767,12.267,12.667,fh
-2,14.100,14.600,15.000,serve
-,,31.4,,fh
-```
+## 工程ごとに実行する
 
-### 6. 指標、集計、スロー動画を作る
+短い動画や、途中の設定を変えたいときは、工程を1つずつ実行できます。この方法では、手前側と奥側を分けません。
 
 ```bash
-uv run stroke metrics data/match
-uv run stroke summary data/match
-uv run stroke overlay data/match
+uv run stroke prepare 動画.mov data/clip                 # 変換（HEVC、回転、可変フレームレートに対応）
+uv run stroke players data/clip --time 12                # 人物に番号を付けた画像
+uv run stroke pose data/clip --pick 12:3                 # 骨格推定と追跡。--pick は毎回すべて書く
+uv run stroke detect data/clip --hand right              # 候補の検出
+#   candidates.csv の label 欄に fh と書く
+uv run stroke metrics data/clip
+uv run stroke summary data/clip
+uv run stroke overlay data/clip
 ```
 
-`candidates.csv` を直したら、この3つだけをやり直します。結果は `data/match/forehand/` にできます。
+候補が多すぎる、または少なすぎるときは、`detect` の `--height`（速さの下限、既定 3.0）、`--prominence`（ピークの高さ、既定 1.5）、`--distance-sec`（最短の間隔、既定 0.7秒）を変え、`--overwrite` を付けてやり直します。**`detect --overwrite` は、書き込んだラベルも消します。**
 
-| ファイル | 内容 |
-|---|---|
-| `metrics.csv` | 場面ごとの指標。計算できなかった値は空欄 |
-| `summary.csv` | 指標ごとの場面数、中央値、四分位範囲（`q1`〜`q3`） |
-| `forehand_slow.mp4` | `fh` の場面をつないだ骨格付きのスロー動画（0.25倍。`--speed` で変更） |
+60fps を超える動画は 60fps に変換します（`prepare --fps` で変更できます）。
 
 ## 指標
 
@@ -129,21 +131,15 @@ uv run stroke overlay data/match
 ## Python から使う
 
 ```python
-from stroke_analysis import (
-    PlayerPick, prepare_video, list_players, estimate_pose,
-    detect_swings, compute_metrics, render_overlay, summarize,
-)
+from stroke_analysis import GameRange, PlayerPick, start_match, track_match, finish_match
 
 work = "data/match"
-prepare_video("match.mov", work)
-list_players(work, time_sec=12)
-estimate_pose(work, [PlayerPick(12, 3)], on_progress=lambda done, total: None)
-detect_swings(work, hand="right")
-# ここで candidates.csv にラベルを書く
-compute_metrics(work)
-render_overlay(work, speed=0.25)
-summary = summarize(work)
+start_match("match.mp4", work, [GameRange("far", 5, 260), GameRange("near", 285, 445)])
+track_match(work, hand="right", picks=[PlayerPick(42, 3), PlayerPick(310, 4)])
+result = finish_match(work, ids=[1, 2, 8])
 ```
+
+工程ごとの関数は `prepare_video`、`list_players`、`estimate_pose`、`detect_swings`、`compute_metrics`、`render_overlay`、`summarize` です。
 
 入力や手順の誤りは `StrokeAnalysisError` で知らせます。
 

@@ -129,7 +129,9 @@ def load_video_info(work: WorkDir) -> VideoInfo:
 
 
 class FrameReader:
-    """フレーム番号を正確に数えて読む。先頭から順に数え、シークの誤差を避ける。"""
+    """prepare で作った固定フレームレートの動画を、フレーム番号で読む。"""
+
+    _SEEK_FRAMES = 300  # これより先へ進むときは、順に読むよりシークのほうが速い
 
     def __init__(self, path: Path) -> None:
         self._path = path
@@ -143,9 +145,8 @@ class FrameReader:
 
     def read_range(self, start: int, end: int) -> Iterator[tuple[int, np.ndarray]]:
         """[start, end) のフレームを順に返す。"""
-        if start < self._next:
-            self.close()
-            self._open()
+        if start < self._next or start > self._next + self._SEEK_FRAMES:
+            self._seek(start)
         while self._next < end:
             if not self._capture.grab():
                 return
@@ -156,6 +157,14 @@ class FrameReader:
                 if not ok:
                     raise StrokeAnalysisError(f"{index} 番目のフレームを読めません: {self._path}")
                 yield index, frame
+
+    def _seek(self, index: int) -> None:
+        self._capture.set(cv2.CAP_PROP_POS_FRAMES, index)
+        if round(self._capture.get(cv2.CAP_PROP_POS_FRAMES)) == index:
+            self._next = index
+        else:  # 正しい位置に移れなければ、先頭から数え直す
+            self.close()
+            self._open()
 
     def close(self) -> None:
         self._capture.release()

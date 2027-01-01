@@ -59,7 +59,7 @@ class PlayerBox:
 
 @dataclass(frozen=True)
 class PlayerPick:
-    """利用者による選手の指定。time_sec の画像の number 番の人。"""
+    """利用者による選手の指定。time_sec の画像の number 番の人。0 は「写っていない」。"""
 
     time_sec: float
     number: int
@@ -109,6 +109,7 @@ class SwingMetrics:
     id: int
     peak_sec: float
     values: dict[str, float]
+    side: str = "all"  # 選手の立ち位置
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,7 @@ class MetricField:
 
 @dataclass(frozen=True)
 class SummaryRow:
+    side: str
     metric: str
     unit: str
     count: int

@@ -5,11 +5,12 @@ from __future__ import annotations
 from dataclasses import asdict
 
 import cv2
+import numpy as np
 
 from stroke_analysis.common.backends.base import PoseBackend
 from stroke_analysis.common.drawing import HIGHLIGHT_COLOR, draw_text
 from stroke_analysis.common.errors import StrokeAnalysisError
-from stroke_analysis.common.schemas import PlayerBox, PlayerPick, VideoInfo
+from stroke_analysis.common.schemas import FrameDetections, PlayerBox, PlayerPick, VideoInfo
 from stroke_analysis.common.video import FrameReader, load_video_info
 from stroke_analysis.common.workdir import WorkDir, read_json, replace_when_done, write_json
 
@@ -23,12 +24,27 @@ def frame_at(info: VideoInfo, time_sec: float) -> int:
 def write_players(work: WorkDir, time_sec: float, backend: PoseBackend) -> list[PlayerBox]:
     info = load_video_info(work)
     index = frame_at(info, time_sec)
-    with FrameReader(work.video) as reader:
-        frame = next((image for _, image in reader.read_range(index, index + 1)), None)
-    if frame is None:
-        raise StrokeAnalysisError(f"{time_sec} 秒の画像を読めません")
+    frame = _read_frame(work, index)
+    return _write(work, info, time_sec, index, frame, backend.detect(frame))
 
-    detections = backend.detect(frame)
+
+def write_detected_players(
+    work: WorkDir, info: VideoInfo, time_sec: float, index: int, detections: FrameDetections
+) -> list[PlayerBox]:
+    """保存してある骨格推定の結果を使って、番号を付けた画像を作る。"""
+    return _write(work, info, time_sec, index, _read_frame(work, index), detections)
+
+
+def _read_frame(work: WorkDir, index: int) -> np.ndarray:
+    with FrameReader(work.video) as reader:
+        for _, frame in reader.read_range(index, index + 1):
+            return frame
+    raise StrokeAnalysisError(f"{index} 番目のフレームを読めません: {work.video}")
+
+
+def _write(
+    work: WorkDir, info: VideoInfo, time_sec: float, index: int, frame: np.ndarray, detections: FrameDetections
+) -> list[PlayerBox]:
     order = sorted(range(len(detections.boxes)), key=lambda i: detections.boxes[i][0])  # 左から順に番号を付ける
     players = [
         PlayerBox(number, tuple(float(v) for v in detections.boxes[i]), float(detections.scores[i]))

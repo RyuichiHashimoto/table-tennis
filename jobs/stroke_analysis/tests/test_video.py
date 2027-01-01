@@ -78,3 +78,16 @@ def test_broken_file_leaves_nothing_behind(tmp_path):
     with pytest.raises(StrokeAnalysisError):
         prepare_video(broken, tmp_path / "work")
     assert not (tmp_path / "work/video.mp4").exists()
+
+
+def test_seeking_in_a_long_video_lands_on_the_exact_frame(tmp_path):
+    """Bフレームのある動画で、シークした先のフレームが、順に読んだときと同じになる。"""
+    source = tmp_path / "long.mp4"
+    ffmpeg("-f", "lavfi", "-i", "testsrc2=s=320x180:r=30000/1001:d=60", source)
+    info = prepare_video(source, tmp_path / "work")
+    with FrameReader(tmp_path / "work/video.mp4") as reader:
+        digest = {i: hash(f.tobytes()) for i, f in reader.read_range(0, info.frame_count)}
+        assert len(set(digest.values())) == info.frame_count
+        for start in (1700, 3, 901, 899, 1500, 250, info.frame_count - 2):
+            found = {i: hash(f.tobytes()) for i, f in reader.read_range(start, start + 2)}
+            assert found == {i: digest[i] for i in range(start, start + 2)}

@@ -22,6 +22,9 @@ class WorkDir:
         self.settings = self.path / "settings.json"
         self.candidates = self.path / "candidates.csv"
         self.frames = self.path / "frames"
+        self.pages = self.path / "pages"
+        self.ranges = self.path / "ranges.json"
+        self.choices = self.path / "choices.json"
 
     def players(self, time_sec: float, suffix: str) -> Path:
         return self.path / f"players_{time_sec:.3f}{suffix}"

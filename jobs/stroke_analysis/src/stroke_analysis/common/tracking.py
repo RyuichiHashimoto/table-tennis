@@ -104,10 +104,22 @@ def _follow(
     return path
 
 
+def _drop_drift(path: dict[int, int], start: int, absent: int) -> dict[int, int]:
+    """対象がいないはずのフレームで誰かを追っていたら、そこへ続く一続きの区間を捨てる。"""
+    step = 1 if absent < start else -1
+    index = absent
+    while index in path and index != start:
+        del path[index]
+        index += step
+    return path
+
+
 def track_player(
     table: DetectionTable, anchors: list[tuple[int, int]], fps: float, params: TrackingParams = TrackingParams()
 ) -> np.ndarray:
     """利用者の指定（フレーム、検出の番号）から、各フレームの検出の番号を決める。
+
+    番号が MISSING の指定は「対象の選手はこのフレームに写っていない」という意味。
 
     隣り合う指定の間は両側から追う。片側だけが次の指定の人に届けばそちらを使い、
     それ以外で結果が食い違うフレームは欠損にする。
@@ -115,14 +127,23 @@ def track_player(
     count = len(table.frames)
     result = np.full(count, MISSING, dtype=int)
     anchors = sorted(anchors)
+    if all(person == MISSING for _, person in anchors):
+        return result
 
     first_frame, first_person = anchors[0]
     last_frame, last_person = anchors[-1]
-    paths = [
-        _follow(table, first_frame, first_person, 0, fps, params),
-        _follow(table, last_frame, last_person, count - 1, fps, params),
-    ]
+    paths = []
+    if first_person != MISSING:
+        paths.append(_follow(table, first_frame, first_person, 0, fps, params))
+    if last_person != MISSING:
+        paths.append(_follow(table, last_frame, last_person, count - 1, fps, params))
     for (left, left_person), (right, right_person) in zip(anchors, anchors[1:]):
+        if left_person == MISSING or right_person == MISSING:
+            if left_person != MISSING:
+                paths.append(_drop_drift(_follow(table, left, left_person, right, fps, params), left, right))
+            if right_person != MISSING:
+                paths.append(_drop_drift(_follow(table, right, right_person, left, fps, params), right, left))
+            continue
         forward = _follow(table, left, left_person, right, fps, params)
         backward = _follow(table, right, right_person, left, fps, params)
         forward_arrived = forward.get(right) == right_person
